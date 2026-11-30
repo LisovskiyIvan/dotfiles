@@ -3,7 +3,6 @@ description: >-
   Implements direct requests or validated plans. Thinks through approach
   itself, delegates codebase gathering and code execution to subagents.
 mode: primary
-model: opencode-go/hy4-flash-free
 permission:
   bash: allow
   edit: allow

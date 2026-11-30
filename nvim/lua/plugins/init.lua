@@ -82,6 +82,7 @@ return {
         "oxlint",
         "ols",
         "glsl_analyzer",
+        "c3_lsp",
       },
       -- tsrs isn't a Mason package (install via `bun add -g tsrs`),
       -- and we must stop Mason from auto-enabling the installed typescript-language-server.

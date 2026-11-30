@@ -12,6 +12,9 @@ if [[ -f /etc/omarchy.conf ]]; then
 else
   export OMARCHY_PATH=/usr/share/omarchy
 fi
+# Omarchy defines ga/gd as functions; drop any aliases with those names first,
+# otherwise re-sourcing this file expands them inside the function definitions.
+unalias ga gd 2>/dev/null || true
 source "$OMARCHY_PATH/default/bash/rc"
 
 # Add your own exports, aliases, and functions here.
@@ -56,14 +59,11 @@ alias wd='nmcli connection down client'
 alias cr='cargo run'
 alias cbr='cargo build release'
 
-. "$HOME/.local/share/../bin/env"
 export PATH="/home/dayme/.cache/.bun/bin:$PATH"
 # opencode
 export PATH=/home/dayme/.opencode/bin:$PATH
 export PATH="$HOME/.cargo/bin:$PATH"
 
-# Vite+ bin (https://viteplus.dev)
-. "$HOME/.vite-plus/env"
 . "$HOME/.cargo/env"
 
 # >>> grok installer >>>
@@ -80,4 +80,3 @@ export PATH="/home/dayme/.local/bin:$PATH"
 if [ -f "$HOME/dev/myself/dotfiles/opencode/.env" ]; then
     export $(grep -v '^#' "$HOME/dev/myself/dotfiles/opencode/.env" | xargs)
 fi
-alias codex="nohup codex-desktop >/dev/null 2>&1 &"

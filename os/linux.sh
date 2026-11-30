@@ -14,6 +14,8 @@ CONFIG_TARGETS=(
   # Git
   ".gitconfig::${HOME}/.gitconfig"
   "git/config-mir1t::${HOME}/.config/git/config-mir1t"
+  # Work project: symlink public/assets into every new worktree
+  "git/hooks/post-checkout::${HOME}/dev/work/new.editor.mir.1t.ru/.git/hooks/post-checkout"
 
   # Lazygit
   "lazygit/config.yml::${HOME}/.config/lazygit/config.yml"

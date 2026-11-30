@@ -12,8 +12,11 @@ nvim   # lazy.nvim сам поставит плагины
 
 Mason (`mason-lspconfig` + `mason-tool-installer`) при первом запуске ставит:
 
-- LSP: `rust_analyzer`, `gopls`, `pyright`, `clangd`, `zls`, `oxlint`, `ols`
+- LSP: `rust_analyzer`, `pyright`, `clangd`, `zls`, `oxlint`, `ols`, `c3_lsp`
 - форматтеры: `stylua`, `clang_format`
+
+Для диагностики `c3_lsp` нужен компилятор `c3c` в `PATH` (сейчас `/usr/bin/c3c`,
+stdlib в `/usr/lib/c3c/lib/std`).
 
 ## Поставить вручную (вне nvim, Mason этого не умеет)
 
@@ -42,7 +45,6 @@ Mason (`mason-lspconfig` + `mason-tool-installer`) при первом запу�
 
 - **gleam** — `brew install gleam`; LSP = `gleam lsp`.
 - **ols** — Odin language server. Ставится Mason'ом, но сам компилятор Odin — отдельно.
-- **C3** — `c3-lsp` из toolchain C3 (`c3c`).
 - **Godot** — `gdscript` LSP не запускает процесс, а коннектится к `127.0.0.1:6005`.
   Нужен открытый редактор Godot 4 с включённым LSP (Editor Settings → Network → Language Server).
 - **V** — `v-analyzer` ставится вручную и пропатчен (в Mason закомментирован,

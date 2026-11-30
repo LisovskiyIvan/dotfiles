@@ -162,16 +162,16 @@ vim.lsp.config("ols", {
   end,
 })
 
-vim.lsp.config("c3lsp", {
+vim.lsp.config("c3_lsp", {
   on_attach = nvlsp.on_attach,
   on_init = nvlsp.on_init,
   capabilities = capabilities,
-  cmd = { "c3-lsp" },
+  cmd = { "c3lsp" },
   filetypes = { "c3", "c3i" },
   root_dir = function(bufnr, on_dir)
     local fname = vim.api.nvim_buf_get_name(bufnr)
     local start_dir = fname ~= "" and vim.fs.dirname(fname) or vim.uv.cwd()
-    local root = vim.fs.find({ "project.json", ".git" }, {
+    local root = vim.fs.find({ "project.json", "manifest.json", ".git" }, {
       path = start_dir,
       upward = true,
     })[1]
@@ -212,7 +212,7 @@ for _, server in ipairs {
   "zls",
   "gdscript",
   "gleam",
-  "c3lsp",
+  "c3_lsp",
   "v_analyzer",
   "ols",
   "oxlint",

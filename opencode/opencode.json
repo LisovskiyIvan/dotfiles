@@ -1,7 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "theme": "system",
-  "autoupdate": true,
+  "update": "disable",
+  "agents": {
+    "build": { "disabled": false },
+    "plan": { "disabled": true },
+    "general": { "model": "opencode-go/hy4-flash-free" },
+    "explore": { "model": "opencode-go/hy4-flash-free" }
+  },
   "mcp": {
     "servers": {
       "browse": {
@@ -43,12 +48,5 @@
       ]
     }
   },
-  "provider": {},
-  "agents": {
-    "build": { "disabled": false },
-    "plan": { "disabled": true },
-    "general": { "model": "opencode-go/hy4-flash-free" },
-    "explore": { "model": "opencode-go/hy4-flash-free" },
-    "scout": { "model": "opencode-go/hy4-flash-free" }
-  }
+  "provider": {}
 }

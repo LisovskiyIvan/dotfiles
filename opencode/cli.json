@@ -79,5 +79,12 @@
     "input.delete.word.backward": "ctrl+w,ctrl+backspace,alt+backspace,ctrl+ц",
     "input.select.all": "super+a,super+ф",
     "terminal.suspend": "ctrl+z,ctrl+я"
-  }
+  },
+  "prompt": {
+    "image_preview": true
+  },
+  "session": {
+    "image_preview": true
+  },
+  "animations": true
 }

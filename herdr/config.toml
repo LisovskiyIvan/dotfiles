@@ -5,43 +5,65 @@ agent_panel_sort = "priority"
 show_agent_labels_on_pane_borders = false
 status_indicators = "dots"
 [keys]
-prefix = "ctrl+a"
+# Every letter shortcut is bilingual: Latin + Cyrillic (ЙЦУКЕН) twin.
+# For prefix+shift+<letter> both Cyrillic cases are listed because terminals
+# differ on whether they report the shifted character or the base key.
+# Prefix on a Russian layout: physical A = ф.
+prefix = ["ctrl+a", "ctrl+ф"]
 
 # Workspaces (Rex: session.new/switch/rename/close)
 # Ctrl+j/k = down/up, Alt+j/k kept as fallback (Latin + Cyrillic for Russian layout)
 next_workspace = ["alt+j", "alt+о", "ctrl+j", "ctrl+о"]
 previous_workspace = ["alt+k", "alt+л", "ctrl+k", "ctrl+л"]
-new_workspace = ["prefix+shift+n", "prefix+w"]
-workspace_picker = "prefix+u"
-rename_workspace = "prefix+shift+w"
-close_workspace = "prefix+shift+d"
+new_workspace = ["prefix+shift+n", "prefix+shift+т", "prefix+shift+Т", "prefix+w", "prefix+ц"]
+workspace_picker = ["prefix+u", "prefix+г"]
+rename_workspace = ["prefix+shift+w", "prefix+shift+ц", "prefix+shift+Ц"]
+close_workspace = ["prefix+shift+d", "prefix+shift+в", "prefix+shift+В"]
+goto = ["prefix+g", "prefix+п"]
+new_worktree = ["prefix+shift+g", "prefix+shift+п", "prefix+shift+П"]
 
 # Tabs (Rex: prefix+t/c, prefix+n/p, prefix+shift+t/x, prefix+1..9)
 # Ctrl+Shift+h/l and Alt+h/l = left/right (Latin + Cyrillic for Russian layout)
-previous_tab = ["prefix+p", "alt+h", "alt+р", "ctrl+shift+h", "ctrl+shift+р", "ctrl+shift+Р"]
-next_tab = ["prefix+n", "alt+l", "alt+д", "ctrl+shift+l", "ctrl+shift+д", "ctrl+shift+Д"]
-new_tab = ["prefix+c", "prefix+t"]
-rename_tab = "prefix+shift+t"
-close_tab = "prefix+shift+x"
+previous_tab = ["prefix+p", "prefix+з", "alt+h", "alt+р", "ctrl+shift+h", "ctrl+shift+р", "ctrl+shift+Р"]
+next_tab = ["prefix+n", "prefix+т", "alt+l", "alt+д", "ctrl+shift+l", "ctrl+shift+д", "ctrl+shift+Д"]
+new_tab = ["prefix+c", "prefix+с", "prefix+t", "prefix+е"]
+rename_tab = ["prefix+shift+t", "prefix+shift+е", "prefix+shift+Е"]
+close_tab = ["prefix+shift+x", "prefix+shift+ч", "prefix+shift+Ч"]
 switch_tab = "prefix+1..9"
 
 # Panes: prefix+h/j/k/l moves between real splits. Ctrl+j/k switch workspaces.
-focus_pane_left = ["prefix+h"]
-focus_pane_down = ["prefix+j"]
-focus_pane_up = ["prefix+k"]
-focus_pane_right = ["prefix+l"]
+focus_pane_left = ["prefix+h", "prefix+р"]
+focus_pane_down = ["prefix+j", "prefix+о"]
+focus_pane_up = ["prefix+k", "prefix+л"]
+focus_pane_right = ["prefix+l", "prefix+д"]
+swap_pane_left = ["prefix+shift+h", "prefix+shift+р", "prefix+shift+Р"]
+swap_pane_down = ["prefix+shift+j", "prefix+shift+о", "prefix+shift+О"]
+swap_pane_up = ["prefix+shift+k", "prefix+shift+л", "prefix+shift+Л"]
+swap_pane_right = ["prefix+shift+l", "prefix+shift+д", "prefix+shift+Д"]
 cycle_pane_next = "prefix+tab"
 cycle_pane_previous = "prefix+shift+tab"
-split_vertical = ["prefix+v", "ctrl+v"]
+split_vertical = ["prefix+v", "prefix+м"]
 split_horizontal = "prefix+minus"
-close_pane = ["prefix+x", "ctrl+x"]
-zoom = ["prefix+z", "alt+z", "ctrl+w"]
-resize_mode = "prefix+r"
+close_pane = ["prefix+x", "prefix+ч"]
+zoom = ["prefix+z", "prefix+я", "alt+z", "alt+я", "ctrl+w", "ctrl+ц"]
+resize_mode = ["prefix+r", "prefix+к"]
+rename_pane = ["prefix+shift+p", "prefix+shift+з", "prefix+shift+З"]
+edit_scrollback = ["prefix+e", "prefix+у"]
+# Physical [ = х on the Russian layout.
+copy_mode = ["prefix+[", "prefix+х"]
+
+# Navigate-mode movement (same Latin + Cyrillic twins).
+navigate_pane_left = ["h", "р"]
+navigate_pane_down = ["j", "о"]
+navigate_pane_up = ["k", "л"]
+navigate_pane_right = ["l", "д"]
 
 # Other (Rex)
-toggle_sidebar = "prefix+b"
-reload_config = "prefix+shift+r"
-settings = "prefix+s"
+toggle_sidebar = ["prefix+b", "prefix+и"]
+reload_config = ["prefix+shift+r", "prefix+shift+к", "prefix+shift+К"]
+settings = ["prefix+s", "prefix+ы"]
+detach = ["prefix+q", "prefix+й"]
+open_notification_target = ["prefix+o", "prefix+щ"]
 
 # Ctrl+h/l: Neovim keeps the key; elsewhere switch tabs (like Rex).
 [[keys.command]]
