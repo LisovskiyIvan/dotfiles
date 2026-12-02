@@ -46,10 +46,16 @@ When working with libraries, frameworks, or APIs — use Context7 MCP to fetch c
 
 Use browse MCP tools for all browser work. Session per task, route by task type:
 
-- Local dev tasks (localhost, dev servers, testing own builds) → Chrome session.
+- Local dev tasks (localhost, dev servers, testing own builds) → Chromium/Chrome session.
+- Work tasks (trackers, internal tools, corporate accounts) → Chromium (`chromium-omarchy`) session.
 - Personal/general tasks (reading, logged-in sites, research) → Helium session.
 
-Create sessions with `session_new({ browser: "<id>" })`; check `browse pair --list` for connected browser ids. On this Mac (Nov 2026): `chrome-mac` = Helium (personal), `chrome-mac-2` = Chrome (local dev). Ids assigned at pairing time — re-check the list if unsure.
+Create sessions with `session_new({ browser: "<id>" })`; check `browse pair --list` for connected browser ids. Known machines:
+
+- Linux omarchy (Dec 2026): `chrome-omarchy` = Helium (personal), `chromium-omarchy` = Chromium (work). The ids are misleading — `chrome-omarchy` is not Chrome and `chromium-omarchy` is not Helium.
+- Mac (Nov 2026): `chrome-mac` = Helium (personal), `chrome-mac-2` = Chrome (local dev).
+
+Ids assigned at pairing time — re-check the list if unsure.
 
 ## File search
 

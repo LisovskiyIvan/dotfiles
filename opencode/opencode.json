@@ -4,8 +4,8 @@
   "agents": {
     "build": { "disabled": false },
     "plan": { "disabled": true },
-    "general": { "model": "opencode-go/hy4-flash-free" },
-    "explore": { "model": "opencode-go/hy4-flash-free" }
+    "general": { "model": "opencode-go/hy4-flash" },
+    "explore": { "model": "opencode-go/hy4-flash" }
   },
   "mcp": {
     "servers": {

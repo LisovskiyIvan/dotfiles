@@ -86,5 +86,6 @@
   "session": {
     "image_preview": true
   },
-  "animations": true
+  "animations": true,
+  "plugins": ["./herdr-opencode"]
 }

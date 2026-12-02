@@ -47,7 +47,9 @@ const SESSION_STATE_BY_STATUS = new Map([
 
 function stateFromSessionStatus(status) {
   const kind = typeof status === "string" ? status : status?.type;
-  return typeof kind === "string" ? SESSION_STATE_BY_STATUS.get(kind.toLowerCase()) : undefined;
+  return typeof kind === "string"
+    ? SESSION_STATE_BY_STATUS.get(kind.toLowerCase())
+    : undefined;
 }
 
 function request(method, params) {
@@ -64,7 +66,8 @@ function requestOnce(method, params) {
     return Promise.resolve();
   }
 
-  const socketEndpoint = process.platform === "win32" ? `\\\\.\\pipe\\${socketPath}` : socketPath;
+  const socketEndpoint =
+    process.platform === "win32" ? `\\\\.\\pipe\\${socketPath}` : socketPath;
 
   const requestId = `${SOURCE}:${Date.now()}:${Math.floor(Math.random() * 1_000_000)
     .toString()
@@ -120,18 +123,13 @@ function ownsLocalLifecycle() {
   const separator = args.indexOf("--");
   if (separator !== -1) args.splice(separator);
   if (args.some((arg) => arg === "--attach" || arg.startsWith("--attach="))) return false;
-  while (
-    args[0] === "--print-logs" ||
-    args[0] === "--log-level" ||
-    args[0]?.startsWith("--log-level=")
-  ) {
+  while (args[0] === "--print-logs" || args[0] === "--log-level" || args[0]?.startsWith("--log-level=")) {
     args.splice(0, args[0] === "--log-level" ? 2 : 1);
   }
   // These local clients have no TUI plugin. Shared servers and the TUI worker
   // cannot identify their attached panes; their lifecycle belongs to each TUI.
-  return (
-    args[0] === "run" || (!["serve", "web", "attach"].includes(args[0]) && args.includes("--mini"))
-  );
+  return args[0] === "run" ||
+    (!["serve", "web", "attach"].includes(args[0]) && args.includes("--mini"));
 }
 
 export const HerdrAgentStatePlugin = async () => {
