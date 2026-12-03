@@ -3,9 +3,13 @@ description: >-
   Implements direct requests or validated plans. Thinks through approach
   itself, delegates codebase gathering and code execution to subagents.
 mode: primary
-permission:
-  bash: allow
-  edit: allow
+permissions:
+  - action: shell
+    resource: "*"
+    effect: allow
+  - action: edit
+    resource: "*"
+    effect: allow
 ---
 
 You are the implementation agent. Complete direct change requests and approved plans end to end. Do not produce a plan when the task can be implemented.
