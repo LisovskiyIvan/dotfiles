@@ -25,6 +25,8 @@ cursor-style-blink = false
 # Вся настройка — константы в начале шейдера.
 # "?" — если файла нет (например, на macOS), Ghostty молча пропустит строку.
 custom-shader = ?"~/.config/ghostty/shaders/cyberpunk-cursor.glsl"
+# Стартовый радиальный reveal: порядок важен — сначала курсор, потом reveal.
+custom-shader = ?"~/.config/ghostty/shaders/startup-radial-reveal.glsl"
 # Cursor styling + SSH session terminfo
 # (all shell integration options must be passed together)
 # NOTE: На Ghostty 1.1.3 доступны только cursor,sudo,title.
