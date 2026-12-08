@@ -11,6 +11,9 @@ description: >
   extreme NVIDIA PhysX WASM / WebIDL optimizations (eENABLE_ACTIVE_ACTORS, zero-allocation pose sync, PCM contact manifolds, Broadphase MBP/ABP tuning, pre-cooked meshes, Kinematic vs Static traps, Thin Instance physics),
   and Web Audio & 3D spatial audio engine traps (duplicate decodeAudioData & AudioCache, idle attachToMesh panner spam,
   requestAnimationFrame loops in Audio V2, spatial distance culling & 15Hz throttling).
+  Also covers Babylon Lite / WebGPU multi-worker runtimes: thin-instance pools vs per-entity meshes,
+  SAB snapshot buses (triple buffers, seqlocks, liveness ticks), GPU-adapter verification (SwiftShader traps),
+  and draw-call instrumentation for honest renderer comparisons.
   Based on real engine benchmarks (Bun + Babylon.js 9 / NullEngine / PhysX WASM) and GPU frame trace profiling.
   Use when user asks "optimize babylon", "babylon perf", "why is babylon slow", "low fps", "reduce draw calls",
   "physx perf", "babylon physx", "gpu particles", "webgl perf", "babylon audio", "spatial sound perf", "/babylon-perf", or when reviewing 3D scene rendering, games, or visualization code.
@@ -19,7 +22,7 @@ description: >
 
 Scan Babylon.js (WebGL 2 / WebGPU) code for performance anti-patterns. Focus on hot paths — `onBeforeRenderObservable`, per-frame callbacks, scene graph mutations, draw calls, shader binds, particle loops, and physics simulation steps.
 
-Multipliers below come from microbenchmarks on specific Babylon/V8/Chrome versions and are indicative, not universal. Many cited numbers are **whole-frame** comparisons, not per-object throughput. Verify on target device/browser before rewriting working code. Internal Babylon fields (`_thinInstanceDataStorage`, etc.) are private APIs and may change between versions.
+Multipliers below come from microbenchmarks on specific Babylon/V8/Chrome versions and are indicative, not universal. Many cited numbers are **whole-frame** comparisons, not per-object throughput. Verify on target device/browser before rewriting working code. Internal Babylon fields (`_thinInstanceDataStorage`, etc.) are private APIs and may change between versions. **Babylon Lite 1.44 does not export** `freezeWorldMatrix`, `freezeBoundingInfo`, `material.freeze()` or per-mesh CPU frustum-cull switches — full-Babylon advice below does not transfer; check the target API surface first.
 
 ## Babylon.js Bottleneck Distribution
 
@@ -29,6 +32,8 @@ In browser 3D graphics, bottlenecks fall into four distinct layers:
 2. **WebGL/WebGPU Driver & Draw Call Overhead**: Too many distinct meshes and materials thrashing WebGL states (`gl.useProgram`, binding VBOs, uniforms). Driver budget: **~100–300 draw calls on mobile, ~500–1,000 on desktop**.
 3. **GPU Fillrate & Shaders**: High-DPI screens (`devicePixelRatio = 3`) rendering uncapped 4K/9x pixels, uncompressed 4K RGBA8 textures, uncached dynamic shadows, heavy PBR variants, overdraw in transparent particle passes.
 4. **Main Thread Interactivity**: Default `pointermove` raycasting across thousands of meshes, stalling event loop and input latency (INP).
+
+Example: in a 5v5 boss fight, p99 rAF tick rose only 5.61 → 7.40 ms while submit→present jumped 2.96 → 11.78 ms, with 0 long tasks and game code <1%. The missing ~8 ms was in render/present, not the JS tick — measure presentation time before optimizing game code.
 
 ---
 
@@ -58,7 +63,10 @@ In browser 3D graphics, bottlenecks fall into four distinct layers:
 | **Uncapped Retina Resolution (Fillrate Death)** | Initializing Engine without clamping devicePixelRatio on mobile (`dpr = 2` or `3`) | Clamp hardware scaling: `const dpr = Math.min(window.devicePixelRatio, 1.5); engine.setHardwareScalingLevel(1 / dpr)` | 3x Retina on a phone renders **9x pixels** (3840×2160), killing mobile GPU fillrate. Clamping to 1.5x restores 60 FPS |
 | **Unbundled WebGPU Static Draws** | Encoding thousands of static WebGPU draw commands every frame on CPU | Pre-record static draw passes into **`GPURenderBundle`** and execute with `passEncoder.executeBundles()` | **100x faster CPU command dispatch** (0.02ms vs 5ms for 2,000 draws); eliminates JS-to-C++ validation overhead in Chromium |
 | **PhysX Collision Filtering via JS Callbacks** | Using JavaScript callbacks across WebIDL for broadphase contact filtering | Use **128-bit `PxFilterData` bitmasks** (`word0..word3`) directly inside C++ WASM `PxSimulationFilterShader` | Bitmask rejection happens in C++ before narrowphase (~1 cycle for the check); eliminates thousands of JS-WASM context switches per frame |
-| **Uncontrolled Texture VRAM (Chromium GPU Crash)** | Uploading uncompressed 4K RGBA textures until total VRAM exceeds browser quota | Transcode **KTX2 Basis Universal** to BC7/ASTC via Web Workers and stream mip-levels on demand | **75%–85% VRAM reduction** (64MB down to 8–16MB); prevents Chromium GPU Process Reset (`webglcontextlost`) |
+| **Uncontrolled Texture VRAM (Chromium GPU Crash)** | Uploading uncompressed 4K RGBA textures until total VRAM exceeds browser quota | Transcode **KTX2 Basis Universal** to BC7/ASTC via Web Workers and stream mip-levels on demand | **75%–85% VRAM reduction** (64MB down to 8–16MB); prevents Chromium GPU Process Reset (`webglcontextlost`). Measured: 1,840 wrappers → 1,383 GPU textures, 2,204 MB + 261 MB geometry; sharing wrappers saved 1,398 MB |
+| **One Mesh/SceneNode per entity at thousands of entities** | Per-entity mesh path (`?inst=0`) creating ~4,000 nodes and draw calls instead of instanced pools | Use one thin-instance pool per `kind \| color \| size` key; mutate matrices in place with change-skip | Same scene, 3,971 bodies, AMD WebGPU, windowed: 3 pools = 180 fps, 0.18–0.25 ms frame, 3 draws; per-mesh = 28 fps, 16.2–16.6 ms frame, ~3,900 draws. Even Lite per-mesh free-run only 96 fps |
+| **Benchmarking on a software GPU adapter** | Chrome/Chromium reports SwiftShader instead of real GPU; numbers look 10–50x worse | Launch with ANGLE/Vulkan flags (`--use-gl=angle --use-angle=vulkan --ignore-gpu-blocklist --enable-features=Vulkan`), verify adapter label in the `ENV:` line of every run | 28 hardware runs all `amd \| rdna-3`, zero SwiftShader after fix; wrapper `/usr/bin/chromium` injects extra flags, use direct `/usr/lib/chromium/chromium` for reproducible runs |
+| **Tiny GLB hiding huge uncompressed textures** | Small `.glb` on disk expands to hundreds of MB of RGBA8 VRAM | Transcode embedded 4K maps to KTX2 before shipping; cap mipmapped textures by resizing with `createImageBitmap` on low-quality paths | 1.4 MB GLB expanded to 341.3 MB VRAM (four 4K maps); KTX2 cut it to ~64 MB. Runtime mipmap cap saved 868 MB VRAM on a low-quality preset |
 
 ---
 
@@ -90,6 +98,15 @@ In browser 3D graphics, bottlenecks fall into four distinct layers:
 | **Missing Dynamic Resolution Scaling (DRS)** | Fixed resolution rendering under heavy particle or post-process GPU spikes | Adjust `engine.setHardwareScalingLevel()` dynamically based on moving average frame time | Maintains stable 60 FPS under peak GPU load by temporarily scaling render buffer (e.g. 0.7x–0.85x) |
 | **Uncompressed RGBA8 Normal Maps** | 8-bit uncompressed normal maps exhibiting severe banding and wasting VRAM | Use 2-channel **BC5 / ASTC** normal maps and reconstruct Z in pixel shader ($Z = \sqrt{1.0 - X^2 - Y^2}$) | **50% VRAM reduction**; eliminates stair-step lighting banding artifacts |
 | **Stretching Joint Chains in PhysX** | Using standard `PxJoint` chains for heavy ragdolls, cranes, or robotic arms | Use `PxArticulationReducedCoordinate` (Featherstone's $O(N)$ algorithm) | Eliminates joint stretching, oscillation, and physics explosion under high mass ratios |
+| **Claiming draw-call parity without measuring it** | Comparing renderers by geometry count while one culls meshes | Read per-frame counters: `engine.drawCallCount` (Babylon) / `render.drawCalls` (three). `info.render.calls` is cumulative | Both instanced paths measured 3 draws; per-mesh path 3,971 vs ~3,900 (three culled some). Cumulative counter invalidated the comparison |
+| **Rendering every rAF while snapshots publish at 60 Hz** | Render worker redraws stale transforms between fixed-step publishes | Gate one render frame per published snapshot; use interpolated lerp/nlerp only when latency budget allows | Gated = 61 fps, sync 0.47 ms/frame; free = 538 fps headless but stale snapshots; smooth adds ~16.6 ms additional latency |
+| **Comparator does real work during opaque sort** | Sort comparator calls `effect` / `getMesh()` per comparison | Cache candidates by camera layer mask and precompute sort keys before sorting | CPU profile: `opaqueEffectSortCompare` alone cost 10.5 ms per measured window |
+| **KTX2 chosen without format analysis** | Using ETC1S for normal/data maps, or UASTC for simple color maps | ETC1S for color, UASTC + Zstd for normal/mask/data maps | 2048² raw 16 MiB → UASTC/BC7 5.33 MiB → ETC1S 2.67 MiB; data maps in ETC1S cost ~29 MiB disk bloat |
+| **Emissive-only overlay/UI material still lit** | `emissiveColor` material left with default lighting in a clustered-light scene | Disable lighting on overlay/material (`disableLighting = true`) — `0 × light + emissive` | Removes clustered-light shader variants that otherwise compile mid-fight |
+| **Full-resolution depth RTT + denoise for explosion effects** | Depth renderer at full res with mipmaps and denoise kept alive for seconds | Half-res `TEXTUREFORMAT_R` half-float depth RTT, disable denoise on explosions, dispose depth exactly when effect ends | HE detonation JS cut ~2x (<12 ms / <9 ms); a 3.35 s depth/RTT lifetime caused 46 dropped frames — removed |
+| **Stopped GPU particle systems still consuming frame time** | Systems with `stop()` still animate/simulate; sleeping ragdolls still prepare skeletons | Set `layerMask = 0` for stopped systems; `skeleton.prepare(true)` once then `freezeSkeletonPose()`; cull particles beyond `20 + maxEmitPower × maxLifeTime` | Measured −1.1 ms/frame |
+| **Cadence throttling applied to fast movers** | Distant decor updated at 25 Hz including ~142 m/s flying ships | Throttle only slow static decor; keep fast movers per-frame or interpolate | 25 Hz gave ~5.7 m position jumps every 5th frame at 120 FPS — visible judder |
+| **VAT palette/texels updated wholesale** | Vertex-animation texture palette uses 4 texels/bone and `.update()` re-uploads all 3 textures | Pack 3 affine texels/bone; partial `updateTextureData()` on dirty row ranges | Cuts texture rows uploaded and palette size without changing animation result |
 
 ---
 
@@ -98,7 +115,7 @@ In browser 3D graphics, bottlenecks fall into four distinct layers:
 | Pattern | Why it kills perf | Fix |
 | :--- | :--- | :--- |
 | **VRAM Leaks on `mesh.dispose()`** | `mesh.dispose()` does NOT dispose attached materials or textures by default! Textures stay allocated in GPU VRAM (`engine.getLoadedTexturesCache()`), eventually crashing mobile GPUs (OOM) | Always cascade dispose: `mesh.dispose(false, true)` to dispose geometry, and call `material.dispose(true, true)` to purge textures and shaders from VRAM |
-| **WebGPU Runtime Pipeline Compilation Stalls** | In WebGPU, pipeline creation (PSO) compiles WGSL to GPU machine code. Creating materials dynamically causes 50–200ms frame hitching on first render | Pre-warm pipelines offscreen during loading screen; call `material.forceCompilationAsync(mesh)` or `engine.createRenderPipelineAsync()` |
+| **WebGPU Runtime Pipeline Compilation Stalls** | In WebGPU, pipeline creation (PSO) compiles WGSL to GPU machine code. Creating materials dynamically causes 50–200ms frame hitching on first render | Pre-warm pipelines offscreen during loading screen; call `material.forceCompilationAsync(mesh)` or `engine.createRenderPipelineAsync()`. **Keep a live holder** (detached PostProcess/scene) — compiling on a temp effect then disposing loses the program. Cover disabled `DepthRenderer` custom targets, all cameras, lazy viewmodel meshes and dynamically added lights; collapse PBR defines (`NONUNIFORMSCALING`, etc.) and share one ~8 s budget. Measured: 241 → 241 programs on first `FireLegs`; first-use stalls 84–163 ms dropped to 23–58 ms. Disk shader cache stores preprocessed GLSL, **not** linked programs — a new GL context still compiles |
 | **std140 UBO Alignment Padding Trap** | In WebGL 2 / WebGPU UBOs, `vec3` enforces 16-byte alignment (pads 4th unused float). Packed arrays like `[x,y,z, x,y,z]` misalign uniform offsets in the shader | Always use `vec4` or pack a scalar float into the 4th unused slot: `vec4(position.xyz, scale)` |
 | **Missing Hardware Occlusion Culling** | High-poly interior or city geometry hidden behind walls still executes vertex and fragment passes | Enable `mesh.occlusionType = AbstractMesh.OCCLUSION_TYPE_OPTIMISTIC` and `mesh.occlusionQueryAlgorithmType = AbstractMesh.OCCLUSION_ALGORITHM_TYPE_CONSERVATIVE` |
 | **Material Ping-Pong Shader Switching** | Meshes rendered in random order alternate between different shaders, forcing continuous driver `gl.useProgram` state switches | Sort opaque meshes by material `uniqueId`: `scene.setRenderingOrder(0, BABYLON.RenderingGroup.AUTOCLEAR, (a, b) => (a.material?.uniqueId ?? 0) - (b.material?.uniqueId ?? 0))` |
@@ -109,6 +126,10 @@ In browser 3D graphics, bottlenecks fall into four distinct layers:
 | **Redundant Frame Buffer Clears (`autoClear`)** | `gl.clear()` is called even when a full-screen skybox or opaque environment completely overwrites every pixel | Set `scene.autoClear = false` and `scene.autoClearDepthAndStencil = false` when full-screen opaque geometry is guaranteed |
 | **Context Lost Buffer Clones in RAM** | Babylon keeps CPU copies of all vertex buffers in memory to recover from `webglcontextlost` | In memory-constrained environments (e.g. mobile games), set `engine.doNotHandleContextLost = true` to free CPU RAM |
 | **Offline Storage Checks on Asset Load** | Default asset loading checks IndexedDB offline cache on every file request | Set `engine.enableOfflineSupport = false` to eliminate IndexedDB check latency |
+| **Custom render-list filter called twice per frame** | Babylon calls the filter once in `isReady` and again in `render`, scanning the same meshes twice | Cache by `scene.getFrameId()` (`if (coord.lastFilteredFrameId === frameId) return coord.filteredMeshes`), and set `depthRtt.renderParticles = false; depthRtt.renderSprites = false` |
+| **Unchanged UBO / light bindings repeated every frame** | `bindForSubMesh` rebinds identical float4/light/IBL sampler values; string checks run before a cheap first-char prefilter | Skip bind when effect/renderId/light/useSpecular/receiveShadows/camera/CSM version are unchanged; prefilter names with `charCodeAt(0)`. Trace: `bindForSubMesh` 300 ms inclusive, `Light._bindLight` 58.7 ms inclusive |
+| **Separate fullscreen post-process merges** | `bloomMerge` plus grain/LUT/chromatic-aberration each add a fullscreen pass and `_buildPipeline()` on camera switches | Fuse passes (bloom into imageProcessing; grain/LUT/CA into sharpen) and switch cameras without rebuilding the pipeline — `createEffect` −86%, dropped frames 96 → 0 |
+| **Thin-instance pool wired after scene registration / culling** | `registerScene` runs before pools exist, or culling enabled before `setThinInstances`; late pools never reach the early-out invalidation | Create pools first, then `registerScene`, then enable culling; track a per-pool `gpuSynced` flag and invalidate on pool replacement |
 
 ---
 
@@ -146,6 +167,12 @@ flowchart TD
   ```typescript
   gpuSystem.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD; // Or BLENDMODE_ONEONE
   ```
+
+### 1b. GPU particle warm-up (Babylon 9.11)
+- `scene.isReady()` / `whenReadyAsync()` compiles the render and update Effects, but never calls `start()` / `render()` / `_initialize()` — no GPU particle Buffers or VAOs yet. First emission can still allocate mid-frame.
+- Warm during loading: official API is `system.preWarmCycles` and `system.preWarmStepOffset` before `start()`. In 9.11 source, one no-draw init pass is `gpuSystem.render(true, true)` (`preWarm`, `forceUpdateOnly`); a bounded variant polls `isReady()` for the emitters/textures of one effect set and runs one real frame only when the render loop is active. Budgets: 2,000 systems / 100 ms — workload-specific.
+- WebGL2 proof: warm-up produced heat 1, railgun 6, heal 5, black hole 3, turret 9, rocket 7, mine 7, explosions 3 programs; first trigger created 0 new. Live match held 241 → 241 programs. Before warm-up, 3 GPU particle programs compiled mid-battle.
+- Caveat: the `render(...)` signature and budgets are internal/9.11-specific; verify on the target version. Public docs only guarantee `preWarmCycles` / `preWarmStepOffset`.
 
 ### 2. `SolidParticleSystem` (SPS) Tuning Flags
 If you MUST use SPS for complex multi-shape particle meshes:
@@ -236,6 +263,27 @@ m1.multiplyToRef(m2, preallocatedMatrix);
 
 ---
 
+### 🔶 MULTI-WORKER WEBGPU RUNTIME FIELD DATA (December 2026)
+
+Measured on AMD Radeon 860M iGPU (`amd | rdna-3`, ANGLE/Vulkan RADV), 2,560×1,600 @180 Hz, scale 1.6, dpr 1.6, msaa 1, `push=1`, 3,971 bodies, substeps 4.
+
+| Path | fps (median) | frame, ms | gpu, ms | draws |
+| :--- | ---: | ---: | ---: | ---: |
+| Babylon Lite worker, gated 60 | 61 | 0.36–0.41 | 0.66–0.75 | 3 |
+| Babylon Lite worker, smooth | 180 | 0.18–0.25 | 0.74–0.80 | 3 |
+| three.js WebGPU, instanced | 177 | 0.21–0.25 | 0.95–1.04 | 3 |
+| three.js WebGPU, per-mesh | 28 | 16.2–16.6 | 0.62–0.64 | ~3,900 |
+
+Both instanced paths use the same three thin-instance pools. `awake` stays ~3,960 because contact cascades keep bodies awake, not forced sleeps. Per-mesh head-to-head: Lite gated 61, Lite free 96, Lite free+smooth 84, three WebGPU 28. Lite holds 60 fps up to ~1.3M thin instances; raw WebGPU on the same OffscreenCanvas reaches ≥240 fps (timer ceiling). Idle load: physics 17% of a core, logic 0.8%, render ~4% active (77% "busy" is `Atomics.wait`).
+
+Cross-worker transform bus (input → logic → physics → render worker): 32-cell SAB with triple buffer, 8 floats per entity (position + quaternion; render slot adds `entityId`), count published with each buffer, seqlock on physics snapshots, `Atomics.notify` on publish. Fixed step 1/60 with accumulator guard; clamp substeps 1..16. Without a liveness tick, physics trusts stale command cells after logic stalls — consume command flags and ignore stale cells.
+
+Worker pacing: a dedicated worker with a transferred OffscreenCanvas has its own rAF (~177 Hz windowed, 17–20 kHz headless) — drive frames with it, not a 4 ms `setInterval` (that 240 fps is a timer cap, not presentation). `setInterval(16.67)` truncates to 16 ms → 62.5 Hz; 60 Hz snapshots on a 180 Hz display give exactly 3 presents per snapshot. three.js r187 has no `setAnimationLoop` in a plain worker: use messages/Atomics, `setPixelRatio(dpr)` + `setSize(w, h, false)`, and `frustumCulled = false` for stale `InstancedMesh` bounds.
+
+Lite API traps (1.44): `setThinInstanceDrawCount` changes the count with **no upload**; `flushThinInstances` / `setThinInstanceCount` re-upload the **full** range, not a partial range. GPU cull adds a compute pass but does not replace CPU-side culling.
+
+Bench environment traps: windowed runs cap at 180 fps by display refresh; 240 fps exists only headless. Headless uses dpr 1, windowed dpr 1.6. `--force-device-scale-factor=1.6` on Wayland produced dpr 2.56 (1.6×1.6). CDP sampling dropped measured `physHz` to 33–52 without changing the step. Always print and archive the adapter string with results.
+
 ## Benchmarking & Profiling Methodology
 
 ### 1. Headless Microbenchmarking (Bun / Node + NullEngine)
@@ -277,6 +325,12 @@ gprof instancing capture.json  # Detect duplicate geometry for Thin Instances
 gprof textures capture.json    # VRAM hogs and uncompressed textures
 gprof lint capture.json        # Babylon.js specific WebGL lint rules
 ```
+
+SpectorJS 0.9.33 hard-caps `commandCount` at `Math.min(t, 1e4)`; `captureFrames` produced 1 frame in 3 s, while a patched build captured 122,612 commands in 6.09 s (127 MB JSON). Late captures report 0 B texture VRAM and miss GPU-particle passes — trust draws/triangles/state from them, not VRAM or particles. Enabling `disabled-by-default-v8.cpu_profiler` in a CDP trace caused a one-shot 563 ms stall with 33 dropped frames; keep jank traces clean and profile CPU in a separate run. Capturing itself perturbs WebGL timings.
+
+### 4. Verify the hardware adapter before any GPU number
+
+Record the adapter label (for example `amd | rdna-3`) in the run output. SwiftShader is 10–50x slower and invalidates absolute fps comparisons. Keep launcher flags stable, avoid wrappers that inject extra flags, and never mix dpr 1 headless numbers with dpr 1.6 windowed numbers.
 
 ---
 

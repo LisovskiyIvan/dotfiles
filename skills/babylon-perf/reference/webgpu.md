@@ -14,6 +14,8 @@ WebGPU is fundamentally different from WebGL 2. While WebGL 2 allows piecemeal s
   await Promise.all(scene.materials.map(mat => mat.forceCompilationAsync(heroMesh)));
   ```
 - Alternatively, freeze materials once created: `material.freeze()` skips per-frame pipeline state hash checks.
+- **Keep the compiled program alive**: pre-warming into a temporary effect/mesh and then disposing it drops the program. Hold one detached PostProcess/scene for the warm set; a live match held 241 → 241 programs on first effect trigger. Cover disabled `DepthRenderer` custom targets, all cameras, lazy viewmodel meshes and dynamically added lights; collapse PBR defines and share one compile budget.
+- Disk shader cache persists **preprocessed GLSL**, not linked GPU programs: a new WebGL context still compiles and links.
 
 ### 2. Compute Shaders in Babylon.js (`ComputeShader`)
 In WebGPU, offload mass particle simulations, boids, and mesh deformations from the CPU to GPU Compute Shaders:

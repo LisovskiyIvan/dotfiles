@@ -6,8 +6,9 @@ description: >
   (TurboFan, Maglev, Sparkplug, Ignition), Inline Caches (monomorphic vs megamorphic),
   Hidden Classes & shape transitions, Elements Kinds (PACKED_SMI vs HOLEY_*), Smi vs HeapNumber,
   GC pressure, DOM/layout thrashing, async patterns, RegExp, Proxy/Intl/URL hot-path costs,
-  worker transfer, scheduler APIs, Node.js + Bun specifics, and V8 bailout profiling (--trace-deopt).
-  Based on real benchmark data (Bun + Node 22/V8) and engine benchmarks.
+  worker transfer, scheduler APIs, Node.js + Bun specifics, V8 bailout profiling (--trace-deopt),
+  data-oriented ECS hot paths (sparse indexes, cached query refs), and multi-worker SharedArrayBuffer buses (triple buffers, seqlocks, liveness ticks).
+  Based on real benchmark data (Bun + Node 22/V8), engine benchmarks, and December 2026 field measurements.
   Use when user asks "optimize this", "make this faster", "perf review", "hot loop",
   "why is this slow", "v8 deopt", "deoptimize", "jit optimize", "inline cache", "turbofan", "/perf",
   or when reviewing game-render loops, data processing, or any code iterating >10K elements.
@@ -52,6 +53,11 @@ Multipliers below are indicative, drawn from microbenchmarks on specific V8/Node
 | Inline `<script>` bundles bypassing V8 Code Cache  | Inlining multi-megabyte JS application bundles directly inside HTML `<script>` tags                                                                 | Chromium disk code cache (`.v8_code_cache`) skips inline scripts. Move to external immutable `.js` files (`app.[hash].js`) to cut warm-load parse/compile time by 70%–90%                                  |
 | Brittle JS math loops vs WASM SIMD (128-bit)      | Math-heavy loops (>100K floats) relying on JIT auto-vectorization failing due to aliasing/branches                                                   | WebAssembly SIMD (`v128`) maps guaranteed 4x `f32` / 16x `i8` CPU vector instructions (AVX/NEON) with 0-copy via `wasmInstance.exports.memory.buffer`                                                  |
 
+| **Map-based ECS entity index in hot iteration** | `denseOf`/id lookup through `Map<number, number>` inside per-tick query loops | Replace with preallocated `Uint32Array` sparse index (sparse=eid, dense=row), SAB-compatible; add generation bits only when snapshot ids tolerate them | Bun 1.4.5, N=100k: `add2` 41.92ms → 4.09ms (10.3x), `churn` 9.68 → 1.88ms after `Map` removal + preallocation |
+| **ECS ref resolves field arrays on every access** | `fields.get(name)` / `Object.values(views)` per ref read or per query yield | Cache the direct `Float32Array` in the ref; preallocate spec/ref/view arrays and component masks instead of rebuilding the query each tick | Same benchmark: `iter×10` 115.38ms → 27.91ms (4.15x); cached-mask paths do 1.68/1.20ms — different APIs, compare hot paths, not brands |
+
+| **`** 2` in a multi-million-iteration hot loop, no early-out** | `Math.pow`/`**` in inner loop over 3M items with no bounding-box rejection | Use `d * d`; add AABB cull before the expensive distance/sweep test | Measured: cold V8 first blast took 58.9 ms; bbox culling plus removing `** 2` removed the spike |
+
 ### 🟡 SIGNIFICANT (1.5x–4x slowdown, fix in hot paths)
 
 | Pattern                                                  | Detection                                                                                                                                                   | Fix                                                                                                                                                                                                                                                                             |
@@ -92,6 +98,11 @@ Multipliers below are indicative, drawn from microbenchmarks on specific V8/Node
 | Full object serialization instead of FlatBuffers         | Serializing high-frequency telemetry, game state, or sensor packets via generic JSON/Protobuf                                                                | JSON forces string serialization; Protobuf requires decoding objects into RAM. Use FlatBuffers for zero-copy reading directly from memory offsets in `ArrayBuffer` without unpacking                                                              |
 | `JSON.stringify(obj, null, 2)` / replacer in hot path    | Pretty-print or replacer fn in per-frame/per-request code                                                                                                   | Bare `JSON.stringify(obj)` — pretty-print and replacer are multiple times slower. Reserve for cold path. Cache `Date.now()` once per batch in tight loops (`performance.now()` in browser)                                                                                      |
 | `.toSorted/.toReversed/.with/.toSpliced` in hot path     | New immutable array methods in loop — full copy on every call, less obvious than spread                                                                     | In-place `sort`/`reverse` on preallocated array, or manual `for`                                                                                                                                                                                                                |
+
+| **Blocking `Atomics.wait()` in a worker that also handles messages** | `wait` inside a callback where resize/mesh-building tasks arrive — worker event loop stalls up to 100 ms | Sleep only in a worker with no other duties; use `Atomics.waitAsync()` or short bounded waits where the worker must stay responsive | Both a real stall and a profiling artifact: V8 bills the wait to the waiting function's self time |
+
+| **Cold JIT on first user action** | Heavy typed-array loop/grid/path query runs for the first time during gameplay | Run it ≥4 times under the loading screen with realistic TypedArray input so V8 tiers `bake`/distance/BFS to Maglev/TurboFan before first use; warm spatial queries too | Realistic input matters — tiny warm-up arrays do not promote the same code paths |
+| **Scanning every triangle per grid cell** | Per-cell triangle scan in flood-fill / reachability queries | Add a spatial index (grid/bucket) keyed by cell, then iterate only candidates | `bakeReachability` 55.1 ms → 6.7 ms (8.2x) after spatial grid |
 
 ### 🔵 V8 DEOPT TRIGGERS & JIT BAILOUTS (hard to measure, systemic slowdown)
 
@@ -154,6 +165,31 @@ Multipliers below are indicative, drawn from microbenchmarks on specific V8/Node
 | String building (many fragments)     | `arr.push(str)`, then `arr.join('')`                       | `+=` in loop — allocates new string each iteration                                                                                                                                          |
 
 ---
+
+### 🔶 ECS / DATA-ORIENTED FIELD NOTES (December 2026)
+
+Benchmark: Bun 1.4.5, linux/x64, N=100,000, 5 warmup + 10 measured rounds, median ms.
+
+| Operation | Custom SoA ECS before | After | Fastest library in same run |
+| :--- | ---: | ---: | ---: |
+| create | 3.40 | 3.70 | wolf-ecs 0.87 |
+| add2 | 41.92 | **4.09** | wolf-ecs 3.63 |
+| iter×10 | 115.38 | **27.91** | wolf-ecs 1.20, bitECS 1.68 |
+| churn | 9.68 | 1.88 | wolf-ecs 1.83 |
+| destroy | 25.73 | 11.07 | wolf-ecs 0.83 |
+| snapshot | 0.42 | 0.41 | bitECS 0.27 |
+
+Snapshot copying was already fast: bottleneck was iteration/refs, not the SAB. Remaining hot spots: `views[vi].has/bind`, `DenseIndex.get/has`, `row[def.name]`; the query was still rebuilt every tick.
+
+Ideas worth stealing: `Uint32Array` sparse index instead of `Map`, direct field-array refs, cached component masks instead of `Object.values` per yield, `ToBeDeleted` tag + deferred deleter, preallocated capacity instead of growth-copy, diff/observers before publish, `beforeReadersOf`/`afterWritesTo` scheduler entitlements. Generation bits need care: a Float32 `entityId` caps usable ids at 2^24.
+
+#### Multi-worker SAB bus: correctness is perf
+
+- Triple buffer `free → writing → ready`; publish **count in the same cell as its buffer** — a reader taking count from another slot reads a different frame's entity count.
+- Seqlock for transform snapshots: odd sequence = writer active, even = stable; reader retries on odd.
+- Liveness tick from logic: physics must stop trusting command cells when logic stalls. Consume command flags; ignore stale cells. Clamp `substeps` to 1..16.
+- `Atomics.wait` is legal in workers, throws on the browser main thread; `SharedArrayBuffer` needs cross-origin isolation (COOP/COEP).
+- Fixed-step accumulator needs a spiral-of-death guard; gating render to one frame per published snapshot avoids redundant draws.
 
 ## References
 
@@ -239,6 +275,14 @@ Always profile before and after optimization. Bad benchmarks lie more often than
 - **`console.log` in benchmark**: Logging is synchronous and slow. Never log inside the measured loop.
 - **Comparing across engines**: V8 ≠ JavaScriptCore ≠ SpiderMonkey. Code fast in Chrome may be slow in Safari. Always test your target engine.
 - **DevTools open**: Debugging hooks in DevTools affect performance. Close DevTools when benchmarking browser code.
+- **Unfair hot-path comparison**: cached vs rebuilt queries, different APIs and entity layouts swamp library choice. Compare the measured path (iteration, snapshot), not brand names. CDP sampling also perturbs scheduled rates — treat sampled Hz as suspect.
+- **CDP profiling is a workload**: enabling `v8.cpu_profiler` in a jank trace cost 563 ms and 33 dropped frames in 10 s (repeat: 627 ms / 38 drops). Record a clean trace for frame stats and a separate trace for CPU stacks.
+- **CDP trace ring buffer overflow**: an 865 MB trace held only the last ~3.9 s of a 12 s capture. Set `traceBufferSizeInKb` high enough, or split captures.
+- **GC totals are not freezes**: mark-compact 719 ms was 487 ms background marking + 106 ms sweeping + 15.7 ms stop-the-world. Report STW and long tasks, not the summed GC category.
+- **`hitCount × interval` undercounts wall time**: V8 CPU profiler cadence is coarser than the nominal interval; recompute shares from `timeDeltas`.
+- **`Atomics.wait` misattributed to self time**: V8 bills blocked wait to the waiting frame's own function. Combine CPU profile with HUD counters to separate wait from compute.
+- **Uncapped rAF distorts traces**: 350 rAF/s with frame-uncapping flags vs 60 rAF/s and zero drops when vsynced (865 MB vs 70 MB JSON). Keep pacing fixed between compared runs.
+- **Raster size and refresh cap**: a wrapper × Wayland dpr artifact gave dpr 2.56 (6 MP raster) and fake 20–30 fps numbers; windowed fps also caps at display refresh (180 Hz screen will not present 240 fps). Verify dpr and adapter label per run.
 
 ## Review Output Format
 

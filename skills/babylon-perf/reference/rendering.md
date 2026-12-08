@@ -502,6 +502,8 @@ if (getEstimatedTextureVRAM(engine) > 800 && IS_MOBILE) {
 }
 ```
 
+Corrections to naive estimates: RGBA8 ×1.33 overcounts compressed/KTX2 textures. Derive mip count from `mipLevelCount`, or 1 when `generateMipMaps === false`, else `floor(log2(max(width, height, is3D ? depth : 1))) + 1`; multiply cube maps by 6; 2D-array depth is **not** divided per mip; compressed formats must use block sizes. Deduplicate geometry by `buffer.capacity`. Never add an audit total to RTT VRAM: an ~2 GB audit vs ~4 GB Task Manager gap is depth/stencil, MSAA, shader programs, backbuffer/compositor, WASM heap, JS heap and CDN cache.
+
 ---
 
 ## 🖼️ 2D Texture Arrays (`TEXTURE_2D_ARRAY`) for Multi-Texture Thin Instances

@@ -907,16 +907,18 @@ In modern ES module web applications, loading scripts via `<link rel="preload">`
   1. Fetches the module bytes immediately.
   2. Parses the module AST on a background worker thread.
   3. Pre-compiles the module into V8 bytecode.
-  4. Automatically discovers and pre-fetches all static child imports (`import ... from '...'`) recursively!
+  4. Does **not** recursively discover child imports by itself — the bundler must emit one `<link rel="modulepreload">` per static child. Vite's `build.modulePreload.resolveDependencies` does that emission.
 
 ```html
 <!-- ❌ Suboptimal: only downloads bytes, doesn't parse or discover imports -->
 <link rel="preload" href="/dist/engine.js" as="script">
 
-<!-- ✅ OPTIMAL for Chromium: fetches, compiles bytecode, and preloads dependency tree -->
+<!-- ✅ OPTIMAL for Chromium: fetches and compiles the named modules; list children explicitly if needed -->
 <link rel="modulepreload" href="/dist/engine.js">
 <link rel="modulepreload" href="/dist/physics.js">
 ```
+
+Counterpoint: Vite 34,867 `modulePreload` link calls cost 0.66 s; disabling JS `modulePreload.resolveDependencies` saved that time. Preload the top chunk (or a curated set), not a generated link for every static import.
 
 ---
 
