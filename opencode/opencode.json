@@ -5,8 +5,20 @@
   "agents": {
     "build": { "disabled": false },
     "plan": { "disabled": true },
-    "general": { "model": "opencode-go/hy4-flash" },
-    "explore": { "model": "opencode-go/hy4-flash" }
+    "general": {
+      "model": {
+        "providerID": "opencode-go",
+        "model": "muse-ember-1.1-free",
+        "variant": "max"
+      }
+    },
+    "explore": {
+      "model": {
+        "providerID": "opencode-go",
+        "model": "muse-ember-1.1-free",
+        "variant": "max"
+      }
+    }
   },
   "mcp": {
     "servers": {
