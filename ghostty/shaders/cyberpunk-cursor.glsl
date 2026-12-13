@@ -24,9 +24,9 @@
 // =============================================================================
 
 // ---------------------------------------------------------------- tunables --
-#define NEON_CYAN     vec3(0.10, 0.95, 1.00)
-#define NEON_MAGENTA  vec3(1.00, 0.15, 0.80)
-#define NEON_VIOLET   vec3(0.55, 0.25, 1.00)
+#define NEON_CYAN     vec3(0.05, 0.92, 1.00)
+#define NEON_MAGENTA  vec3(1.00, 0.14, 0.72)
+#define NEON_VIOLET   vec3(0.52, 0.28, 1.00)
 
 // ------------------------------------------------------- cursor body style --
 // Fill inside the cursor block. Pick one and recompile by reloading Ghostty:
@@ -43,22 +43,25 @@
 
 const float CURSOR_DRIFT     = 0.0;   // 0 = static gradient; 0.10 = slow hue wander
 const float CURSOR_SPREAD    = 0.70;  // how much of the block the gradient spans
-const float CURSOR_SPIN      = 0.16;  // turns/s — rotation speed for mode 4
-const float CURSOR_BREATHE   = 0.06;  // brightness pulse inside the block
+const float CURSOR_SPIN      = 0.32;  // turns/s — rotation speed for mode 4
+const float CURSOR_BREATHE   = 0.10;  // brightness pulse inside the block
 const float CURSOR_SCANLINES = 0.08;  // holo scanlines inside the block
-const float CURSOR_SWEEP     = 0.06;  // moving highlight inside the block
-const float CURSOR_RIM       = 0.55;  // hot rim on the block edge
+const float CURSOR_SWEEP     = 0.16;  // moving highlight inside the block
+const float CURSOR_RIM       = 0.78;  // hot rim on the block edge
 
-const float TRAIL_LIFE   = 0.34;   // s — trail is fully gone after this
-const float TRAIL_TAU    = 0.15;   // s — exponential fade constant
-const float TRAIL_BODY   = 0.90;   // trail body brightness
-const float TRAIL_CORE   = 0.40;   // white centre line brightness
-const float TRAIL_FADE   = 1.30;   // gradient falloff towards the far end
-const float GLITCH_TIME  = 0.10;   // s — faint RGB-split burst length
-const float GLITCH_AMOUNT = 0.40;  // 0 = off
-const float GLOW_RIM     = 0.52;   // tight halo at the cursor edge
-const float GLOW_HALO    = 0.16;   // wide soft halo
-const float RADIUS       = 64.0;   // px — halo reach around the cursor
+const float TRAIL_LIFE    = 0.42;  // s — trail is fully gone after this
+const float TRAIL_TAU     = 0.18;  // s — exponential fade constant
+const float TRAIL_BODY    = 1.05;  // trail body brightness
+const float TRAIL_CORE    = 0.55;  // white centre line brightness
+const float TRAIL_FADE    = 1.15;  // gradient falloff towards the far end
+const float PULSE_LIFE    = 0.32;  // s — landing shockwave duration on jumps
+const float PULSE_RADIUS  = 38.0;  // px — max radius of jump shockwave
+const float PULSE_GAIN    = 0.62;  // jump shockwave brightness
+const float GLITCH_TIME   = 0.13;  // s — faint RGB-split burst length
+const float GLITCH_AMOUNT = 0.55;  // 0 = off
+const float GLOW_RIM      = 0.72;  // tight halo at the cursor edge
+const float GLOW_HALO     = 0.24;  // wide soft halo
+const float RADIUS        = 64.0;  // px — halo reach around the cursor
 
 // ---------------------------------------------------------------- helpers --
 
@@ -286,22 +289,32 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         col = mix(col, fill, m);
     }
 
-    // ---- neon halo (tight, no long glow), follows the cursor body colour.
-    // Nothing is added inside the cursor itself, so a hollow unfocused cursor
-    // stays clean.
-    float breathe = 0.94 + 0.06 * sin(t * 2.2);
-    vec3 light = cursorTint * (GLOW_RIM * exp(-dOut / 2.2) + GLOW_HALO * exp(-dOut / 12.0))
-               * breathe * smoothstep(0.0, 1.5, dOut);
+    // ---- neon halo + focus flare + jump shockwave ring
+    float breathe = 0.92 + 0.08 * sin(t * 2.8);
+    float focusFlare = focused ? (1.0 + 0.55 * exp(-max(t, 0.0) / 0.16)) : 1.0;
+    vec3 light = cursorTint * (GLOW_RIM * exp(-dOut / 2.4) + GLOW_HALO * exp(-dOut / 14.0))
+               * breathe * focusFlare * smoothstep(0.0, 1.2, dOut);
+
+    if (hasTrail && hops >= 1.5 && age < PULSE_LIFE) {
+        float pt = clamp(age / PULSE_LIFE, 0.0, 1.0);
+        float pEase = 1.0 - pow(1.0 - pt, 2.5);
+        float pR = mix(0.45 * max(cur.z, cur.w), PULSE_RADIUS, pEase);
+        float pDist = abs(length(toC) - pR);
+        float pRing = exp(-pow(pDist / 2.2, 2.0)) * (1.0 - pt) * energy;
+        vec3 pCol = neonCycle(atan(toC.y, toC.x) * 0.15915494 + t * 0.4);
+        light += mix(pCol, vec3(0.86, 0.98, 1.0), 0.30) * pRing * PULSE_GAIN;
+    }
     if (!focused) light *= 0.3;
 
-    // ---- continuous comet trail: one unbroken gradient from the head to the
-    // far end, tapering and fading to zero so there is no hard edge
+    // ---- continuous comet trail: flowing cyan → violet → magenta ribbon with
+    // hot plasma core, tapering and fading smoothly to zero
     if (hasTrail) {
         float dT = max(dTrail, 0.0);
-        float k = fade * energy * smoothstep(0.0, 1.5, dOut);
+        float k = fade * energy * smoothstep(0.0, 1.2, dOut);
         float along = pow(1.0 - s, TRAIL_FADE);
-        light += neon(0.12 + 0.88 * s) * exp(-dT / 5.5) * k * TRAIL_BODY * along;
-        light += vec3(0.90, 1.0, 1.0) * exp(-dT / 1.2) * k * TRAIL_CORE * along * along;
+        vec3 trailCol = neonCycle(t * 0.25 + s * 0.65);
+        light += trailCol * exp(-dT / 6.0) * k * TRAIL_BODY * along;
+        light += vec3(0.88, 0.99, 1.0) * exp(-dT / 1.4) * k * TRAIL_CORE * along * along;
     }
 
     // Back to premultiplied alpha in the frame's colour space.
