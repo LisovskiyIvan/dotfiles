@@ -5,8 +5,9 @@ and ask the user to listen in `cargo run --release -- preview`.
 
 ## Files
 
-- Short SFX and music can live in `media/` (embedded, decoded to mono at compile time; mp3,
-  wav, flac, aac, ogg, m4a).
+- Short SFX and music can live in `media/` (embedded, decoded at compile time; mp3, wav, flac,
+  aac, ogg, m4a). Embedded audio is mono unless the macro gets the `stereo` option:
+  `include_media_dir!(pub struct Media, "media", stereo)` keeps both channels (twice the size).
 - Stereo music, voice-overs and anything large: a folder loaded at runtime keeps stereo:
 
 ```rust
@@ -55,11 +56,11 @@ fn audio(&self) -> AudioMap<'_> {
 ## Checking without listening
 
 ```bash
-$R timeline                         # every track with its seconds, gain, fades, voice/ducked
-$R audio at 3.1s,6.2s               # what plays at an event, position in the file, level, ducking
-$R audio analyze                    # loudness report, per scene
-$R audio analyze --waveform w.png   # read the image: waveform, loudness curve, scene lines, cue ticks
-$R audio render Intro -o intro.wav  # the mix of one scene, if the user wants to listen
+F timeline                         # every track with its seconds, gain, fades, voice/ducked
+F audio at 3.1s,6.2s               # what plays at an event, position in the file, level, ducking
+F audio analyze                    # loudness report, per scene
+F audio analyze --waveform w.png   # read the image: waveform, loudness curve, scene lines, cue ticks
+F audio render Intro -o intro.wav  # the mix of one scene, if the user wants to listen
 ```
 
 Targets for the report:

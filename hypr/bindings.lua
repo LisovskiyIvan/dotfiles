@@ -30,6 +30,11 @@ o.bind("SUPER + H", "Focus on left window", hl.dsp.focus({ direction = "l" }))
 -- Disable a default binding without replacing it.
 -- hl.unbind("SUPER + SHIFT + B")
 
+-- Split65 sends XF86Display from its consumer interface (keyd ignores that
+-- interface, so it reaches Hyprland raw) on every USB connect. The default
+-- bind cycles the workspace layout, so plugging the hub swapped tiling.
+hl.unbind("XF86Display")
+
 -- Logitech MX Keys examples:
 -- o.bind("SUPER + SHIFT + S", nil, "omarchy-capture-screenshot")
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
