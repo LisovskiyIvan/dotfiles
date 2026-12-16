@@ -4,6 +4,36 @@ require "nvchad.mappings"
 
 local map = vim.keymap.set
 
+-- Ctrl-H/L: move between Neovim splits; at the horizontal edge switch Herdr tab.
+local function herdr_tab_step(direction)
+  local nav = vim.fn.exepath "nvim-nav"
+  if nav == "" then
+    local fallback = vim.fn.expand "~/.local/bin/nvim-nav"
+    if vim.fn.executable(fallback) == 1 then
+      nav = fallback
+    end
+  end
+  if nav == "" then
+    return
+  end
+  pcall(vim.system, { nav, "tab", direction }, { detach = true })
+end
+
+local function navigate_window_or_tab(wincmd, direction)
+  local current = vim.api.nvim_get_current_win()
+  pcall(vim.cmd, "wincmd " .. wincmd)
+  if vim.api.nvim_get_current_win() == current then
+    herdr_tab_step(direction)
+  end
+end
+
+map("n", "<C-h>", function()
+  navigate_window_or_tab("h", "left")
+end, { desc = "Window left / previous Herdr tab" })
+map("n", "<C-l>", function()
+  navigate_window_or_tab("l", "right")
+end, { desc = "Window right / next Herdr tab" })
+
 -- Override NvChad <A-h> (conflicts with Hyprland Alt+H) -> <A-o>
 map({ "n", "t" }, "<A-h>", "<nop>", { desc = "disabled (conflicts with Hyprland)" })
 map({ "n", "t" }, "<A-o>", function()

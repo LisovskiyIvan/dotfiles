@@ -65,18 +65,18 @@ settings = ["prefix+s", "prefix+ы"]
 detach = ["prefix+q", "prefix+й"]
 open_notification_target = ["prefix+o", "prefix+щ"]
 
-# Ctrl+h/l: Neovim keeps the key; elsewhere switch tabs (like Rex).
+# Ctrl+h/l: Neovim cycles its windows, then falls through to Herdr tabs; elsewhere switch tabs.
 [[keys.command]]
 key = ["ctrl+h", "ctrl+р"]
 type = "shell"
 command = "nvim-nav left"
-description = "Neovim keeps Ctrl-H; otherwise previous tab"
+description = "Neovim window left, at edge previous tab; elsewhere previous tab"
 
 [[keys.command]]
 key = ["ctrl+l", "ctrl+д"]
 type = "shell"
 command = "nvim-nav right"
-description = "Neovim keeps Ctrl-L; otherwise next tab"
+description = "Neovim window right, at edge next tab; elsewhere next tab"
 
 [theme]
 name = "catppuccin"
