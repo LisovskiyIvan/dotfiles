@@ -25,6 +25,9 @@ CONFIG_TARGETS=(
 
 
 
+  # Zed
+  "zed/keymap.json::${HOME}/.config/zed/keymap.json"
+
   # Ghostty
   "ghostty::${HOME}/.config/ghostty"
 

@@ -8,15 +8,15 @@
     "general": {
       "model": {
         "providerID": "opencode-go",
-        "model": "muse-ember-1.1-free",
-        "variant": "max"
+        "model": "hy4-flash",
+        "variant": "high"
       }
     },
     "explore": {
       "model": {
         "providerID": "opencode-go",
-        "model": "muse-ember-1.1-free",
-        "variant": "max"
+        "model": "hy4-flash",
+        "variant": "high"
       }
     }
   },
@@ -41,6 +41,12 @@
       "context7": {
         "type": "remote",
         "url": "https://mcp.context7.com/mcp"
+      },
+      "baku": {
+        "type": "local",
+        "command": ["ba", "mcp"],
+        "cwd": "~",
+        "pool": true
       }
     }
   },
