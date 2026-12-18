@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# Ctrl-H/L bridge between Herdr and Neovim.
+# Ctrl-H/J/K/L bridge between Herdr, Neovim, panes and tabs/workspaces.
 # Usage:
-#   nvim-nav left|right      from Herdr: forward to Neovim, otherwise switch tab
-#   nvim-nav tab left|right  from Neovim edge: always switch tab
+#   nvim-nav left|right|up|down       from Herdr: forward to Neovim, otherwise
+#                                     focus neighbor pane, then fall back to tab/workspace
+#   nvim-nav edge left|right|up|down  from Neovim edge: skip forwarding, focus neighbor pane
+#   nvim-nav tab left|right|up|down   legacy alias for edge
 set -euo pipefail
 
 mode=smart
-if [ "${1:-}" = "tab" ]; then
-  mode=tab
+if [ "${1:-}" = "edge" ] || [ "${1:-}" = "tab" ]; then
+  mode=edge
   shift
 fi
 
-dir=${1:?usage: nvim-nav [tab] left|right}
+dir=${1:?usage: nvim-nav [edge] left|right|up|down}
 case "$dir" in
   left)  key=ctrl+h ;;
   right) key=ctrl+l ;;
+  up)    key=ctrl+k ;;
+  down)  key=ctrl+j ;;
   *) echo "nvim-nav: bad direction: $dir" >&2; exit 2 ;;
 esac
 
@@ -43,20 +47,78 @@ if [ "$mode" = smart ] && [ -n "$pane" ]; then
   fi
 fi
 
+# Focus a neighboring Herdr pane inside the current tab first.
+if [ -n "$pane" ]; then
+  focus=$("$bin" pane focus --pane "$pane" --direction "$dir" 2>/dev/null || true)
+  if printf '%s' "$focus" | jq -e '.result.focus.changed == true' >/dev/null 2>&1; then
+    exit 0
+  fi
+fi
+
 [ -n "$tab" ] && [ -n "$ws" ] || exit 0
 
-tabs=$("$bin" tab list --workspace "$ws" 2>/dev/null || true)
-target=$(printf '%s' "$tabs" | jq -r --arg tab "$tab" --arg dir "$dir" '
-  .result.tabs as $tabs
-  | ($tabs | map(.tab_id) | index($tab)) as $i
-  | if $i == null or ($tabs | length) < 2 then empty
-    elif $dir == "left" then
-      $tabs[if $i == 0 then ($tabs | length) - 1 else $i - 1 end].tab_id
-    else
-      $tabs[if $i == ($tabs | length) - 1 then 0 else $i + 1 end].tab_id
-    end
-' 2>/dev/null || true)
+# No neighbor pane: horizontal movement switches tabs, vertical switches workspaces.
+if [ "$dir" = left ] || [ "$dir" = right ]; then
+  tabs=$("$bin" tab list --workspace "$ws" 2>/dev/null || true)
+  target=$(printf '%s' "$tabs" | jq -r --arg tab "$tab" --arg dir "$dir" '
+    .result.tabs as $tabs
+    | ($tabs | map(.tab_id) | index($tab)) as $i
+    | if $i == null or ($tabs | length) < 2 then empty
+      elif $dir == "left" then
+        $tabs[if $i == 0 then ($tabs | length) - 1 else $i - 1 end].tab_id
+      else
+        $tabs[if $i == ($tabs | length) - 1 then 0 else $i + 1 end].tab_id
+      end
+  ' 2>/dev/null || true)
 
-if [ -n "$target" ]; then
-  "$bin" tab focus "$target" >/dev/null 2>&1
+  if [ -n "$target" ]; then
+    "$bin" tab focus "$target" >/dev/null 2>&1
+  fi
+else
+  workspaces=$("$bin" workspace list 2>/dev/null || true)
+  # Match Herdr sidebar navigation order: grouped linked worktrees follow their
+  # parent workspace before normal workspace order resumes.
+  target=$(printf '%s' "$workspaces" | jq -r --arg ws "$ws" --arg dir "$dir" '
+    .result.workspaces as $all
+    | ([ $all[] | select(.worktree != null) | .worktree.repo_key ] | unique) as $keys
+    | [ $keys[] as $k
+        | [ $all[] | select((.worktree // null) != null and .worktree.repo_key == $k) ] as $members
+        | select(
+            ($members | map(.worktree.is_linked_worktree) | any) and
+            ($members | map(.worktree.is_linked_worktree == false) | any)
+          )
+        | $k ] as $grouped
+    | reduce range(0; $all | length) as $i
+        ({entries: [], seen: []};
+          if (.seen | index($i)) != null then .
+          else
+            $all[$i] as $w
+            | (($w.worktree // null) | if . == null then null else .repo_key end) as $k
+            | if $k != null and ($grouped | index($k)) != null then
+                ([ range(0; $all | length) as $j
+                   | select((($all[$j].worktree // null) != null) and $all[$j].worktree.repo_key == $k and ($all[$j].worktree.is_linked_worktree == false))
+                   | $j ]
+                 + [ range(0; $all | length) as $j
+                   | select((($all[$j].worktree // null) != null) and $all[$j].worktree.repo_key == $k and ($all[$j].worktree.is_linked_worktree == true))
+                   | $j ]) as $batch
+                | .entries = (.entries + $batch)
+                | .seen = (.seen + $batch)
+              else
+                .entries = (.entries + [$i])
+                | .seen = (.seen + [$i])
+              end
+          end)
+    | [.entries[] | $all[.].workspace_id] as $ids
+    | ($ids | index($ws)) as $i
+    | if $i == null or ($ids | length) < 2 then empty
+      elif $dir == "up" then
+        $ids[if $i == 0 then ($ids | length) - 1 else $i - 1 end]
+      else
+        $ids[if $i == ($ids | length) - 1 then 0 else $i + 1 end]
+      end
+  ' 2>/dev/null || true)
+
+  if [ -n "$target" ]; then
+    "$bin" workspace focus "$target" >/dev/null 2>&1
+  fi
 fi

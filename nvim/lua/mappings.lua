@@ -4,8 +4,8 @@ require "nvchad.mappings"
 
 local map = vim.keymap.set
 
--- Ctrl-H/L: move between Neovim splits; at the horizontal edge switch Herdr tab.
-local function herdr_tab_step(direction)
+-- Ctrl-H/J/K/L: move between Neovim splits; at the edge move to Herdr panes/tabs.
+local function herdr_step(direction)
   local nav = vim.fn.exepath "nvim-nav"
   if nav == "" then
     local fallback = vim.fn.expand "~/.local/bin/nvim-nav"
@@ -16,23 +16,29 @@ local function herdr_tab_step(direction)
   if nav == "" then
     return
   end
-  pcall(vim.system, { nav, "tab", direction }, { detach = true })
+  pcall(vim.system, { nav, "edge", direction }, { detach = true })
 end
 
-local function navigate_window_or_tab(wincmd, direction)
+local function navigate_window_or_edge(wincmd, direction)
   local current = vim.api.nvim_get_current_win()
   pcall(vim.cmd, "wincmd " .. wincmd)
   if vim.api.nvim_get_current_win() == current then
-    herdr_tab_step(direction)
+    herdr_step(direction)
   end
 end
 
 map("n", "<C-h>", function()
-  navigate_window_or_tab("h", "left")
-end, { desc = "Window left / previous Herdr tab" })
+  navigate_window_or_edge("h", "left")
+end, { desc = "Window left / Herdr pane, tab edge" })
+map("n", "<C-j>", function()
+  navigate_window_or_edge("j", "down")
+end, { desc = "Window down / Herdr pane, workspace edge" })
+map("n", "<C-k>", function()
+  navigate_window_or_edge("k", "up")
+end, { desc = "Window up / Herdr pane, workspace edge" })
 map("n", "<C-l>", function()
-  navigate_window_or_tab("l", "right")
-end, { desc = "Window right / next Herdr tab" })
+  navigate_window_or_edge("l", "right")
+end, { desc = "Window right / Herdr pane, tab edge" })
 
 -- Override NvChad <A-h> (conflicts with Hyprland Alt+H) -> <A-o>
 map({ "n", "t" }, "<A-h>", "<nop>", { desc = "disabled (conflicts with Hyprland)" })

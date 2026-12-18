@@ -12,9 +12,10 @@ status_indicators = "dots"
 prefix = ["ctrl+a", "ctrl+ф"]
 
 # Workspaces (Rex: session.new/switch/rename/close)
-# Ctrl+j/k = down/up, Alt+j/k kept as fallback (Latin + Cyrillic for Russian layout)
-next_workspace = ["alt+j", "alt+о", "ctrl+j", "ctrl+о"]
-previous_workspace = ["alt+k", "alt+л", "ctrl+k", "ctrl+л"]
+# Alt+j/k = down/up fallback (Latin + Cyrillic). Ctrl+j/k focus vertical pane
+# first, then fall back to workspace.
+next_workspace = ["alt+j", "alt+о"]
+previous_workspace = ["alt+k", "alt+л"]
 new_workspace = ["prefix+shift+n", "prefix+shift+т", "prefix+shift+Т", "prefix+w", "prefix+ц"]
 workspace_picker = ["prefix+u", "prefix+г"]
 rename_workspace = ["prefix+shift+w", "prefix+shift+ц", "prefix+shift+Ц"]
@@ -31,7 +32,8 @@ rename_tab = ["prefix+shift+t", "prefix+shift+е", "prefix+shift+Е"]
 close_tab = ["prefix+shift+x", "prefix+shift+ч", "prefix+shift+Ч"]
 switch_tab = "prefix+1..9"
 
-# Panes: prefix+h/j/k/l moves between real splits. Ctrl+j/k switch workspaces.
+# Panes: prefix+h/j/k/l moves between real splits. Ctrl+hjkl moves Neovim
+# windows, then panes inside the tab, then tabs (h/l) or workspaces (j/k).
 focus_pane_left = ["prefix+h", "prefix+р"]
 focus_pane_down = ["prefix+j", "prefix+о"]
 focus_pane_up = ["prefix+k", "prefix+л"]
@@ -65,18 +67,31 @@ settings = ["prefix+s", "prefix+ы"]
 detach = ["prefix+q", "prefix+й"]
 open_notification_target = ["prefix+o", "prefix+щ"]
 
-# Ctrl+h/l: Neovim cycles its windows, then falls through to Herdr tabs; elsewhere switch tabs.
+# Ctrl+hjkl: Neovim cycles its windows, then Herdr panes inside the tab,
+# then falls through to tabs (h/l) or workspaces (j/k); elsewhere pane first too.
 [[keys.command]]
 key = ["ctrl+h", "ctrl+р"]
 type = "shell"
 command = "nvim-nav left"
-description = "Neovim window left, at edge previous tab; elsewhere previous tab"
+description = "Neovim window/pane left, at edge previous tab"
 
 [[keys.command]]
 key = ["ctrl+l", "ctrl+д"]
 type = "shell"
 command = "nvim-nav right"
-description = "Neovim window right, at edge next tab; elsewhere next tab"
+description = "Neovim window/pane right, at edge next tab"
+
+[[keys.command]]
+key = ["ctrl+j", "ctrl+о"]
+type = "shell"
+command = "nvim-nav down"
+description = "Neovim window/pane down, at edge next workspace"
+
+[[keys.command]]
+key = ["ctrl+k", "ctrl+л"]
+type = "shell"
+command = "nvim-nav up"
+description = "Neovim window/pane up, at edge previous workspace"
 
 [theme]
 name = "catppuccin"
