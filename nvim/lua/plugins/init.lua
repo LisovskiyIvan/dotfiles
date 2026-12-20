@@ -205,30 +205,17 @@ return {
 
   {
     "nvim-treesitter/nvim-treesitter",
-    -- master is archived/frozen but required for NvChad v2.5 compatibility.
-    -- Neovim 0.12 incompatibility is patched via lua/configs/treesitter-patch.lua
-    -- To migrate to new `main` branch (breaking rewrite), see:
-    -- https://github.com/nvim-treesitter/nvim-treesitter/blob/main/README.md
-    branch = "master",
-    opts = {
-      ensure_installed = {
-        "vim", "lua", "vimdoc",
-        "html", "css", "c", "cpp", "go", "rust", "zig",
-        "javascript", "typescript", "tsx", "jsx",
-        "python",
-        "gdscript", "godot_resource", "godot_scene",
-        "gleam",
-        "odin",
-        "c3",
-        "v",
-        "glsl",
-      },
-      indent = { enable = true },
-    },
-    -- Ensure patch is applied even if plugin is lazy-loaded
-    init = function()
-      -- load patch early; the module itself also handles LazyLoad autocmd
-      pcall(require, "configs.treesitter-patch")
+    branch = "main",
+    lazy = false,
+    build = ":TSUpdate",
+    -- Override NvChad v2.5's lazy-loading triggers for the old master branch.
+    event = {},
+    cmd = {},
+    opts = function()
+      return require("configs.treesitter").opts()
+    end,
+    config = function(_, opts)
+      require("configs.treesitter").setup(opts)
     end,
   },
 }

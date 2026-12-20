@@ -5,7 +5,21 @@ description: Drive headless Blender 5.3 with Baku (the `ba` CLI). Open a .blend 
 
 # Baku
 
-**WARNING (local):** Never run two Baku/Blender sessions at once. Keep only one active session; save and `session.shutdown` the current one before starting another. Do not use a second named session for parallel work or background jobs.
+**Two or more independent shots or fixes? Start them together.** Seed the board once, then dispatch the ready work immediately. Tasks coordinate workers; they don't launch them.
+```sh
+printf '%s' '[{"title":"Sleeve clip","to":"pose"},{"title":"Floor glare","to":"look"}]' | ba tasks add-batch --as lead
+ba tasks ready
+```
+Share one absolute BAKU_RUNTIME_DIR. Give each worker a distinct `ba --session NAME`, scratch directory and output. Without delegation, issue those CLI calls concurrently yourself. Serialize edits to the same live scene or shared file. Mark finished cards done and dispatch newly unblocked work.
+
+**Before Cycles:** check the whole motion in one `await ba.spatial.clearance({pairs:[{a:"Hand",b:"Coat"}],frame_start:1,frame_end:36})`. Inspect `worst_frame` and `failing_frames` (intersections), then preview with `await ba.render.contact_sheet({path:"check.png",frames:[1,18,36],preset:"workbench"})`. Avoid per-frame script loops.
+
+```sh
+ba script scene.js --root .
+ba render.frame --path still.png
+ba render.contact_sheet --json '{"path":"sheet.png","views":[{"location":[3,-5,2],"target":[0,0,0]}],"tile_width":480,"tile_height":320}'
+ba --session NAME session.shutdown
+```
 
 **Updates (CLI only):** `ba update --check` checks the signed release without writing files.
 Run `ba update` to install, `--channel stable|dev` to switch or `--force` to reinstall.
@@ -27,7 +41,17 @@ Baku keeps one warm Blender 5.3 per named session. Script it in Psychoscript (bp
 4. **Review four angles in one sheet.** Pass `views` to `render.contact_sheet` for Hero, Macro Close-Up, Side Silhouette and Ground Contact without creating cameras. Inspect clipping, seams, silhouette and floating feet before a full sequence.
 5. **Render, conform, shut down.** Submit top-level `render.sequence --background`, then `job.wait` once. After success use `ba edit conform` for PNG shots, holds and WAV trim/fade/pad. Save edits and run `ba --session <name> session.shutdown` (MCP: `session_shutdown`) to free GPU memory.
 
-**Optional diagnostics, never a render gate.** `ba lint --frames 1:48 --step 2` (or `await ba.scene.lint({frames:"1:48",step:2})` inside script.run) ranks evaluated crossings, buried meshes and UV anisotropy, density, winding or missing UVs. Findings exit 0 by default. Only explicit `--fail-on error` or `--fail-on warning` makes findings exit 6. Verify intent before changing geometry: a weld or mirror may be deliberate. Default checks skip static pairs and parent attachments; use `--include-static` to inspect them. Save `--save-baseline before.json` before edits and compare with `--baseline before.json` on the same frames, or use `--allowlist '[{"a":"Belt","b":"Coat","reason":"sewn"}]'`. Inspect `--crops DIR` for highlighted visible crossings and UV warnings. Use closed solids for sampled depth and containment.
+**Sculpt:** Save a base snapshot. Keep pin or curve recipes and replay from that base: `await ba.mesh.sculpt_strokes({object:"Head",space:"world",strokes:[{op:"inflate",at:[0.03,-0.08,0.04],radius:0.025,strength:0.004,mirror:"x"}]})`. Use `curve:[[x,y,z],...]` instead of `at` for a strip. Coordinates and radii are metres; default space is object-local. Edge-distance falloff protects nearby folds. Use `mask_group` for weights and `preserve_volume:true` for Taubin smoothing. MCP: `ba_describe({command:"mesh.sculpt_strokes",full:true})` then `ba_exec`.
+
+**Textures:** `ba texture extract photo.png --box 20,30,400,410 --tileable --delight --pbr-out mat` or `ba texture delight photo.png --pbr-out mat`.
+**UV bake:** `ba texture project model.glb --material Skin --views cameras.json --delight --pbr-out face`. With script `root` use `await ba.texture.project({mesh:"model.glb",views:"cameras.json",out:"face",pbr:true})`; also `extract` and `delight`. MCP: `ba_describe({command:"texture.project"})`.
+**Frame QA:** `ba image stats frame.png --luma-above 200 --mask 'r>80,g<25,b<40'` reports glints and red coverage. Spot freezes with `ba image diff --sequence 'frame_*.png'`; add `--box x0,y0,x1,y1` to crop either check. With script `root`: `await ba.image.stats({path:"frame.png"})` and `await ba.image.diff({a:"before.png",b:"after.png"})`.
+
+**Measure fit.** `await ba.spatial.clearance({a:"Foot",b:"Floor"})` returns the gap in mm, state and world points. Use `await ba.spatial.section({object:"Pipe",axis:"z",value:1})` for contours, area and perimeter in scene units. Replace axis/value with `plane:{origin:[0,0,0],normal:[1,0,1]}` for a tilted cut. MCP: look these up with `ba_describe` and call `ba_exec` with `{command,params}`. Add `--near-gap-mm 5` to lint to flag hovering props (also static) above 0.5 mm and through 5 mm.
+
+**Optional diagnostics, never a render gate.** `ba lint --frames 1:48 --step 2` (or `await ba.scene.lint({frames:"1:48",step:2})` inside script.run) ranks evaluated crossings, buried meshes and UV anisotropy, density, winding or missing UVs. Findings exit 0 by default. Only explicit `--fail-on error` or `--fail-on warning` makes findings exit 6. Verify intent before changing geometry: a weld or mirror may be deliberate. Default checks skip static pairs and parent attachments; use `--include-static` to inspect them. Save `--save-baseline before.json` before edits and compare with `--baseline before.json` on the same frames, or use `--allowlist '[{"a":"Glass_*","b":"Frame_?","reason":"sash"}]'`. Inspect `--crops DIR` for highlighted visible crossings and UV warnings. Pairs match either order; * matches any string, ? one character. Use closed solids for sampled depth and containment. Clipping up to 0.5 mm warns as `seam`; flush faces appear in `seams` (info). Collapse and stretch skip solid materials and uniform direct-UV swatches.
+
+**Game assets:** Bakes refresh the view layer and check UV texel-centre coverage. Save data maps with `await ba.image.save({image:im.name,path,raw:true,bit_depth:16})` (PNG 8 or 16; EXR 16 or 32). Bake tangent/object/AO/thickness/height/ID/color maps on the GPU from scene mesh objects with `ba bake.maps --low HeroLow --high HeroHigh --directory maps --maps '["normal","ao"]'` (writes `directory/{map}.{ext}`, returns paths and metrics). `await ba.export.glb({path:"hero.glb",objects:["Hero"]})` writes atomically and returns triangle, vertex, defect and Y-up bounds stats. For per-object views, pass `targets:["Hero"], stats_overlay:true` to `render.contact_sheet`.
 
 A round from Code Mode (in a plain shell, run the same heredoc):
 
@@ -70,6 +94,7 @@ return {result, result_file, truncated, warnings, problems};
 - A session runs one command at a time. Do parallel work in a second session with another name.
 - `session.open`, `session.reset` and `snapshot.restore` replace the live scene and its filepath: get `C.scene` and `D.*` again after them (old references throw "stale").
 - After a Baku update, or when a result says `daemon_stale` or a call is refused naming two protocol versions: `session.save`, then `session.shutdown`, and restart the `baku` MCP server if you use one. Open the saved file in a new session to use the new build.
+- `session_list` also shows `parked` sessions. A parked checkpoint from another Baku build fails its first call with `SESSION_RESTORE_FAILED: checkpoint needs the original daemon build`; shut it down (`session_shutdown`, CLI `ba --session NAME session.shutdown`) and open the saved `.blend` in a fresh session. Retrying `session.info` does not revive it.
 - `ba daemon list` lists the running sessions (MCP: `session_list`); check that a session stopped with it, not with `pgrep`.
 
 ## Scripts
@@ -83,11 +108,16 @@ return {result, result_file, truncated, warnings, problems};
 - **Save last:** put `session.save` after the round's edits (renders may follow it). A run that fails after its save leaves a file holding edits the session no longer has.
 - **Rollback:** by default a failed script undoes scene edits, `fs.write`, `fs.write_bytes` and `image.save`. Check `error.details.rolled_back` and `details.files`. `details.scene` describes the restored scene only after an open, reset or snapshot restore, or when the run started empty. Copies saved during the run (`details.saved`), renders and exports persist. Posted copies, previews and log entries also persist across snapshot restores.
 - **Probe without changing:** a read-only program leaves the scene and the file untouched, so return what you measured; never throw to probe. For temporary geometry or text, pass `rollback:true` to `script.run` and return your measurements normally. The scene and tracked files are restored on success too; omit `post` and persistent commands.
-- **Helpers:** keep reusable functions in an ES module in the work directory. Run with `--root DIR --module_paths DIR`, write the module once with `fs.write('h.js', src)`, and from then on `import { f } from './h.js'` (a rewritten file is read again). A module imports what it uses: `import bpy from 'bpy'`, `import { Vector } from 'mathutils'`. For several directories, use `--module_paths "A:B"`.
-- **fs** reads under `--root` and read-only module paths; writes under `--root` roll back on atomic failure. Use `read`/`write` for UTF-8, `fs.read_bytes(path, {offset, length})` (optional byte range) and `fs.write_bytes(path, viewOrBuffer)` for binary, plus `list`, `exists` and `stat`. To append: `fs.write(p, (fs.exists(p) ? fs.read(p) : '') + row)`.
-- **Memory defaults:** `--max_objects` 2M live JS objects, `--max_strings` 4M live strings, `--max_array_length` 64M elements per array (a 4K RGBA image's pixels) (typed too; exceeding it throws `RangeError`). Raise the limit you hit separately from `--max_heap_mb` (1024 MiB).
+- **Helpers:** keep reusable functions in an ES module in the work directory. Run with `--root DIR --module_paths DIR`, write the module once with `fs.write('h.js', src)`, and from then on `import { f } from './h.js'` (a rewritten file is read again). A module imports what it uses: `import bpy from 'bpy'`, `import { Vector } from 'mathutils'`. For several directories, use `--module_paths "A:B"`. Imports must be relative to a module path (an absolute import path is refused). `bmesh` and `mathutils.bvhtree` do not import; use `mesh.bmesh_ops` or typed arrays via `bulk.mesh_read`. `Worker`, `SharedArrayBuffer` and `Atomics` are undefined; never run two `ba script` calls on one session at once.
+- **fs** reads under `--root` and read-only module paths; writes under `--root` roll back on atomic failure. Use `read`/`write` for UTF-8, `fs.read_bytes(path, {offset, length})` (optional byte range) and `fs.write_bytes(path, viewOrBuffer)` for binary, plus `list`, `exists` and `stat`. To append: `fs.write(p, (fs.exists(p) ? fs.read(p) : '') + row)`. Every `fs` transfer and imported module is capped by `config.script_max_source_bytes` (default 64 MiB); big files fail `... exceeds config.script_max_source_bytes`. Raise it before the run: `ba --session NAME config.set --script_max_source_bytes 536870912` (flag form; `key=value` and JSON positional are rejected). `ba.config.set(...)` inside a program applies only to the **next** run, and an idle daemon restart resets session config: re-apply it after a session wakes or check `ba.config.get()` and fail early.
+- **Weights and images:** `bulk.vertex_groups` needs a dense `Float32Array` with one weight per vertex; sparse `indices`+`weights` fails `weights alone must have one value per vertex`. `img.save()` inside a script is refused; `await ba.image.save({image:"ImageName", path})` takes the image name string. It applies the scene view transform to colour images, so save normal/ORM/data maps and cache PNGs with `raw:true` (PNG 8/16 or EXR 16/32) or set `colorspace_settings.name = "Non-Color"` first.
+- **Memory defaults:** `--max_objects` 20M live JS objects, `--max_strings` 24M live strings, `--max_array_length` 64M elements per array (a 4K RGBA image's pixels) (typed too; exceeding it throws `RangeError`), `--max_heap_mb` 4096 MiB. Raise the limit you hit separately. Large 4K synthesis runs also need `--max_array_length 134217728`, `--max_heap_mb 4096`, `--timeout_ms 900000` up front; avoid loops that build huge strings (`StringLimitExceeded`) — write diagnostics to files with `fs.write` instead of returning them.
 - **Dense meshes:** use `await bulk.mesh_upload({object: ob.name, positions, face_vertices, face_sizes})` (`Float32Array` XYZ, `Int32Array` or `Uint32Array` indices and sizes). Optional: `material_indices` (`Int32Array`, one slot per face), `uvs` (`Float32Array`, UV per corner) and `colors` (`Float32Array`, linear RGBA; `color_domain:"CORNER"` in `face_vertices` order or `"POINT"` per vertex).
+- `render.sequence --worker linux` (JS: `worker:"linux"`) pins every frame to one hostname, label or unique ID prefix (8+ hex); home/local pins here. No fallback.
 - **Farm fluid playback:** `.bfluid` = **Baku Fluid**, a generic binary cache for water, beer, espresso, honey, blood and custom liquids. Smoke and fire use OpenVDB (`.vdb`). Save the scene beside the take, set `D.objects["Pour"]["baku_fluid_sequence_dir"] = "//take"` and `baku_fluid_layer` to `liquid` or `spray`, or use native Volume sequences. `render.sequence` transfers referenced samples; keep `sequence.json` and `.scalars` together. Inspect `ba status` for `mae_milli`, `max`, `p99_99` and `outliers_gt32`. Use `--farm-calibration strict` for a hard maximum, `off` only on trusted fleets.
+- **Rigid bodies:** use `ba rigid presets` / `rigid.presets` (`rigid_preset` preview|balanced|quality) and `ba rigid solve` / `rigid.solve` (default `solver:"AUTO"`, `to_keyframes:true`) instead of a custom harness; `bake.physics` accepts `kind:"RIGID_BODY"` as a `RIGIDBODY` alias.
+- **Cloth:** `ba bake.physics --kind CLOTH` automatically selects GPU when supported; `ba.cloth.solve({objects,frames,preset})` forces keyed GPU playback.
+- **Soft bodies:** `ba bake.physics --kind SOFT_BODY` uses AUTO (GPU when supported, otherwise BLENDER), GPU or BLENDER; `ba.softbody.solve({objects,frames,preset})` defaults to AUTO and `ba softbody presets` / `ba.softbody.presets()` lists flesh|muscle|cushion_foam|silicone_rubber|jelly|firm_rubber.
 - **Animated fluids:** use `ba fluid solve` or `ba.fluid.solve({scenario:"wall_splat_rivulets",frames:24,sequence_dir:"splat"})` instead of a Rust/JSON harness. The JS call keys a collection for `render.sequence`. Native caches include liquid and persistent instanced spray (`.bfluid`), wetting, thin film and shallow water (`.ba_mseq`); use `vdb_dir` for gas volume export (`.vdb`). Play a binary mesh cache from `ba fluid solve --out-dir` with `ba.fluid.import_sequence({sequence_dir})`, or seek with `ba.fluid.load_sequence_frame({sequence_dir,layer:"liquid",frame:8,object:"Splash"})`. See `ba_describe {topic:"physics"}`.
 - **Flood release:** Build the visible set first and drive rigid analytic colliders and render objects from one track. Include both leaves, lintel, jambs, floor and moving props. Example `colliders:[{id:"L",sticky:true,shape:{Box:{center:[-.5,0,1],half_extents:[.5,.08,1]}},keyframes:[{frame:12,translation:[0,0,0]},{frame:35,translation:[-1.1,0,0]}]}]`. Source frames, metres from rest, optional `rotation:[x,y,z,w]` about a shared `pivot`. Mark each collider that should catch wet blood/water trails `sticky:true` — include inner returns, the back wall and moving props. `receivers:"auto"` is the liquid default and binds every face. Explicit box-face lists replace it; `receivers:[]` disables it. Use a single non-overlapping reservoir, vertical gravity and ≤25 mm voxels (tighten bounds or raise resolution); `meshing:{surface_scale:2}` refines sheets. Cycles Beer–Lambert optics attach automatically unless you name a layer material or set `auto_material:false`. Check every opening frame, the downstream dry hold and the retreat with `scene.overlaps` (`exact:true`, visible meshes only). Re-light the cache; don't move or smooth the liquid after solving.
 
@@ -160,7 +190,7 @@ ba.fluid.solve({preset:"blood", fps:96, frames:48, layers:["shallow_water"],
 
 ## Finish a cut
 
-Use **`ba edit` instead of raw ffmpeg** for PNG sequences, shot assembly, holds and WAV trim/fade/mux. Put matching PNGs and a 48 kHz WAV under `reel/` (paths below are relative to that project). One command builds and verifies H.264/AAC, default 1080p24:
+Use **`ba edit` instead of raw ffmpeg** for PNG sequences, shot assembly, holds and WAV trim/fade/mux. Put matching PNGs and mono or stereo audio under `reel/` (paths below are relative to that project). One command builds and verifies H.264/AAC, default 1080p24:
 
 ```sh
 ba edit conform --project reel --args '{"clips":[{"images":"frames/*.png","hold_frames":12},{"still":"card.png","duration":24}],"audio":{"path":"track.wav","trim_start":0,"trim_end":18.12,"fade_out_ms":25,"pad_to_video":true}}'
@@ -172,11 +202,15 @@ ba edit conform --project reel --args '{"clips":[{"images":"frames/*.png","hold_
 
 Native film mix (ba edit help mix). Use ba edit alone, including inspection. No Python, ffprobe, external mixer or manual project-file edits.
 NEVER rm -rf an existing ba edit project between retakes. Keep project.json, history and caches.
+render.sequence or render.frame into shots/SHOT/frames/TAKE/ seals a take (changes become TAKE~2). ba edit get lists picks and disk takes; ba edit sync imports complete ones (--pick-latest to switch).
+Apply {"op":"take.pick","shot":"s","take":"alt"} even before sync. Use path instead of take to probe media; {"op":"media.set","shot":"s","path":"cuts/new"} keeps v1, v2, … and picks the new version.
 Check cleaned stems without pictures: ba edit export --project reel --out check --audio-only [--stem ID | --stems ID,ID]
 Only audio.json and aligned stereo 48 kHz PCM24 WAVs are written (post-FX and ducking, pre-master). Unselected keys still drive ducking.
 Use audio[].path from the receipt: ba edit get --project check --args '{"wav":"stem-0.wav"}'
-For WAV length and levels: ba edit get --project reel --args '{"wav":"music.wav"}'
-WAV get also reports clipped_samples (|x| ≥ .999), clipped_runs per channel, dc_offset (largest absolute channel mean, signed), noise_floor_p10_dbfs and estimated_snr_db (P90−P10 of 50 ms RMS, ignore a tail under 25 ms after a full frame; silence/undefined = null). Use "analyze":false for levels only.
+For source format and 48 kHz levels: ba edit get --project reel --args '{"audio":"voice.mp3"}' (alias: wav)
+Meter post-FX pre-master stems: ba edit verify --project reel --stems or get --args '{"mix":true,"meter":true}' (optional "stem_ids":["bed"]); peak_sample & rms_dbfs match aligned PCM24, active_rms_dbfs spans the cue.
+get --args '{"audio":"film.mp4","step_ms":250}' (also wav or "mix":true pre-AAC master); or "windows":[[0,48000]] half-open, unit samples (48 kHz), seconds or frames (file needs "rate":[30,1]); ≤4096 slices, peak_sample local, timeline_peak_sample absolute.
+Audio inspection also reports clipped_samples (|x| ≥ .999), clipped_runs per channel, dc_offset (largest absolute channel mean, signed), noise_floor_p10_dbfs and estimated_snr_db (P90−P10 of 50 ms RMS, ignore a tail under 25 ms after a full frame; silence/undefined = null). Use "analyze":false for levels only.
 bands_dbfs edges: 40/160/300/3000/8000 Hz. hum_peaks: strongest 30–1000 Hz DC-removed Blackman-Harris Welch peaks (Hz, main-lobe RMS dBFS, prominence ≥8 dB over local median). warnings are advisory: speech and music can also produce peaks; compare before cutting.
 Optional ordered fx on stem.set (after source mapping, before trim/duck/pan; duck keys stay dry) or mastering.set (after sum, before mastering). ba edit export --out prints stem fx only. Max 16 inserts per chain, one denoise.
 Example stem field: "fx":[{"kind":"highpass","hz":80,"order":4},{"kind":"notch","hz":60,"q":24,"harmonics":3},{"kind":"denoise","strength":0.6}]
@@ -185,7 +219,7 @@ gate/compressor/deesser: threshold_db -120..0, ratio 1..100, attack_ms and relea
 soft_clip: drive_db ±24 and ceiling_db -60..0 (both default 0). denoise: mode spectral, strength 0..1 (0.8), floor_db -80..0 (-24). Adaptive noise tracking waits for diffuse audio before learning a noise floor; use a notch for steady hum.
 For all pinned cues and mastering settings: ba edit get --project reel --args '{"mix":true}'
 Read ba edit get --project reel (current revision, shots, source handles); apply only changes at that revision with a fresh --id, then build and verify. Don't reconform a multistem timeline.
-Example: existing 2-second picture at revision 1; put 48 kHz mono/stereo WAVs in reel/ (music ≥2 s).
+Example: existing 2-second picture at revision 1; put mono/stereo WAVs in reel/ (music ≥2 s).
 ```sh
 ba edit apply --project reel --rev 1 --id mix1 --ops '[
   {"op":"stem.set","stem":{"id":"vo","role":"dialogue","source":"voice.wav","at":24000}},
@@ -198,9 +232,9 @@ ba edit verify --project reel --rev 2
 ```
 
 stem.set replaces one whole cue by id. Use distinct ids to cut the same source repeatedly.
-source = project-relative WAV (PCM16/24/32 or float32), or media = registered audio id; sha256 auto-pinned.
+source = project-relative WAV (PCM16/24/32 or float32), MP3, M4A/AAC, FLAC or Ogg Vorbis; or media = registered audio id. Mono/stereo 8–192 kHz auto-converts to 48 kHz stereo, cached by source SHA-256.
 role: dialogue (default), music, sfx, ambience. All audio positions are integer 48 kHz sample frames (48/ms).
-at = signed timeline start (0); source_in = WAV start (0); samples = length (0/omitted: rest of WAV). Picture fixes end.
+at = signed timeline start (0); source_in = source start (0); samples = length (0/omitted: rest of source). Picture fixes end.
 gain_db = trim (-120..36, default 0) times gain_ratio [1,1] (linear 0..64); pan -1 left to 1 right (0).
 fade_in_ms/fade_out_ms: whole ms (0), or fade_in/fade_out in samples (0); sum ≤ samples. fade_curve: linear (default) or exponential.
 Optional automation.gain / automation.pan: sorted [{ "at":0,"value":1 }] in cue-local samples, linear interpolation; gain multiplies (0..64), pan overrides (-1..1).
@@ -223,8 +257,16 @@ Use clip.set for a replacement placement, stem.set for a cue. Unchanged GOPs and
 
 ## Multi-agent productions
 
-Only when several agents build one production; a single agent needs none of this. It needs config `tasks` (on by default). Every write names your role, any name, with `--as <role>`; one store per runtime root (`~/.baku/tasks/`) is shared by every agent. `ba task --help` prints every flag; over MCP the tools are `task` (`op: add|set|note`), `put`, `wait` and `status`.
+Coordinate independent fixes even when driving several sessions yourself. Requires config `tasks` (on by default). Every write names your role, any name, with `--as <role>`; one store per runtime root (`~/.baku/tasks/`) is shared by every agent. `ba task --help` prints every flag; over MCP the tools are `task` (`op: add|set|note`), `put`, `wait` and `status`.
 
+**For independent assets use scoped CLI tasks.** Director: agree world origin, units, contact planes, palette, camera and lighting ownership. Give each worker one asset, one unique session and scratch directory, and a shared absolute `BAKU_RUNTIME_DIR`. Create `ba task add "scope + acceptance criteria" --as lead --to artist --deliver Hero.blend --origin-file brief.txt`. Dispatch the agent explicitly; tasks coordinate but do not launch agents. Give a **first delivery deadline**, not just a lease: reserve time for review and assembly. Include one world-space size or contact check per part, a shared camera reference and exactly one owner for final lighting.
+
+1. Worker: `ba task show t1`, then `ba task claim t1 --as artist`. Keep `handoff.lease` N. Renew before expiry with `ba task heartbeat t1 --as artist --lease N` (default 900 s, configurable with `--seconds`). After expiry a replacement can claim; use a fresh session and path. Roles are cooperative labels, not authentication.
+2. Build just the named **Hero** root collection in a fresh scene; pack dependencies, save a standalone .blend (or deliver one self-contained .glb). Save a complete first take before polishing. Run lint, measure contacts with clearance, render and inspect. Checkpoint before expensive checks; after any daemon recovery verify the open file before trusting results. Submit on time; leave optional refinements for review. `ba task submit t1 Hero.blend --as artist --lease N` snapshots the bytes and wakes the creator. Do not edit snapshots.
+3. Creator: inspect `handoff.submission.path` in another session. Check the collection, render, scale and fit. `ba task review t1 --as lead --receipt R` accepts that exact submission; `ba task reopen t1 --as lead --receipt R --reason "measured defect"` wakes the worker for a new claim. R is `handoff.submission.receipt`. Use bounded waits and inspect expiry with `ba status` after timeouts.
+4. In a clean scene `ba --session shot task assemble t1 t2` appends approved collections or imports GLBs. Optional `--link` keeps .blend collections linked; retain the runtime snapshots. Pick the active camera and world in shot and save the assembly immediately. Check the combined silhouette and relative scale from the final camera, lint across assets, inspect the render and save the revision.
+
+For unscoped notes and derivatives:
 - `ba task add "<title>" --as <role> --origin-file note.txt [--to <role>] [--parent tN] [--needs tN ...]` files the user's words verbatim (`--origin TEXT` for a short one). No command changes an origin; every card shows it and its parents'.
 - `ba task set tN --as <role> [--state open|doing|blocked|review|done|cancelled] [--to <role>] [--needs tN ...]` changes a task; `ba task note tN --as <role> "<text>"` wakes only its assignee.
 - `ba put <name> <path> --as <role> [--from <name> ...] [--task tN]` publishes a file or folder as the next version of `<name>`, built from the latest versions of `--from`. Ordinary puts go STALE once one of those has a newer version.
@@ -271,6 +313,11 @@ The range is absolute, end exclusive. Supply a continuous valid solve; vertical 
 | Glass or water renders black in EEVEE | Turn on `material.use_raytrace_refraction` and `C.scene.eevee.use_raytracing` |
 | EEVEE sun and sky go black | An absorbing world volume turns suns off: put haze in a mesh volume |
 | `matrix_world` is out of date | `C.view_layer.update()` after writing location, rotation or scale |
+| `m @ v` is a syntax error, `m.mul(v)` is not a function | Mathutils has no operator overloading: use `m.matmul(v)` (vectors: `.add`, `.sub`, `.mul(s)`, `.dot`, `.cross`) |
+| `ba describe bulk`, `image` or `config` → `UNKNOWN_COMMAND` | Describe a full command (`ba describe bulk.mesh_read`, `ba describe script.run --full`) or use `ba search`; bare namespaces are script APIs, not commands |
+| `node --check` or `bun build` rejects a Baku script at top-level `return` | Baku programs allow top-level `return`; wrap the body in a function for an offline syntax check |
+| First call to a `parked` session fails `SESSION_RESTORE_FAILED` | Checkpoint from another Baku build: shut the session down and open the saved `.blend` in a fresh one (see Sessions) |
+| `fs` transfer fails `exceeds config.script_max_source_bytes` | Raise per session with `ba --session NAME config.set --script_max_source_bytes N` before the run; in-script `ba.config.set` applies next run (see Scripts) |
 
 ## Look up, don't guess
 

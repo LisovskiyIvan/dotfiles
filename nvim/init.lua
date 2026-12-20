@@ -89,8 +89,6 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 
 require "options"
 require "autocmds"
--- Patch nvim-treesitter master for Neovim 0.12 (range nil fix)
-pcall(require, "configs.treesitter-patch")
 
 -- Neovim 0.12: :restart = ZR, экспериментальный ui2 (без Press ENTER)
 -- Включи если хочешь новый message grid:
