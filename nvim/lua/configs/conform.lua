@@ -7,6 +7,7 @@ local options = {
     typescript = { "oxfmt" },
     typescriptreact = { "oxfmt" },
     zig = { "zigfmt" },
+    gleam = { "gleam" },
     c = { "clang_format" },
     cpp = { "clang_format" },
     -- css = { "prettier" },

@@ -43,7 +43,7 @@ stdlib в `/usr/lib/c3c/lib/std`).
 
 ### По языкам — только если язык нужен
 
-- **gleam** — `brew install gleam`; LSP = `gleam lsp`.
+- **gleam** — `brew install gleam`; LSP = `gleam lsp`, форматтер = `gleam format --stdin` (conform).
 - **ols** — Odin language server. Ставится Mason'ом, но сам компилятор Odin — отдельно.
 - **Godot** — `gdscript` LSP не запускает процесс, а коннектится к `127.0.0.1:6005`.
   Нужен открытый редактор Godot 4 с включённым LSP (Editor Settings → Network → Language Server).

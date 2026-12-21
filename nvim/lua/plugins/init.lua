@@ -198,6 +198,8 @@ return {
         vim.keymap.set("n", "0", function()
           api.tree.resize { absolute = 30 }
         end, opts "reset width")
+        -- Let global <C-k> move to the window above / Herdr pane or workspace.
+        pcall(vim.keymap.del, "n", "<C-k>", { buffer = bufnr })
       end
       return config
     end,

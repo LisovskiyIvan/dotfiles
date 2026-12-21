@@ -27,31 +27,38 @@ pane=${HERDR_ACTIVE_PANE_ID:-${HERDR_PANE_ID:-}}
 tab=${HERDR_ACTIVE_TAB_ID:-${HERDR_TAB_ID:-}}
 ws=${HERDR_ACTIVE_WORKSPACE_ID:-${HERDR_WORKSPACE_ID:-}}
 
-# Resolve the pane's live tab/workspace when possible (env can become stale after pane moves).
-if [ -n "$pane" ]; then
-  info=$("$bin" pane current --pane "$pane" 2>/dev/null || true)
-  live_tab=$(printf '%s' "$info" | jq -r '.result.pane.tab_id // empty' 2>/dev/null || true)
-  live_ws=$(printf '%s' "$info" | jq -r '.result.pane.workspace_id // empty' 2>/dev/null || true)
-  tab=${live_tab:-$tab}
-  ws=${live_ws:-$ws}
-fi
-
+# Fast path: Herdr custom-command env is fresh for the active pane. Keep the
+# script short so held Ctrl+hjkl repeats never race the TUI snapshot update.
 if [ "$mode" = smart ] && [ -n "$pane" ]; then
   procs=$("$bin" pane process-info --pane "$pane" 2>/dev/null || true)
-  if printf '%s' "$procs" | jq -e '
-    [.result.process_info.foreground_processes[]? | (.name // ""), (.argv0 // "")]
-    | any(test("^(nvim|vim)(\\.exe)?$"))
-  ' >/dev/null 2>&1; then
-    "$bin" pane send-keys "$pane" "$key" >/dev/null 2>&1
-    exit 0
-  fi
+  case "$procs" in
+    *'"name":"nvim"'*|*'"name":"vim"'*|*'"name":"nvim.exe"'*|*'"name":"vim.exe"'*|\
+    *'"argv0":"nvim"'*|*'"argv0":"vim"'*|*'"argv0":"nvim.exe"'*|*'"argv0":"vim.exe"'*)
+      "$bin" pane send-keys "$pane" "$key" >/dev/null 2>&1
+      exit 0
+      ;;
+  esac
 fi
 
 # Focus a neighboring Herdr pane inside the current tab first.
 if [ -n "$pane" ]; then
   focus=$("$bin" pane focus --pane "$pane" --direction "$dir" 2>/dev/null || true)
-  if printf '%s' "$focus" | jq -e '.result.focus.changed == true' >/dev/null 2>&1; then
-    exit 0
+  case "$focus" in
+    *'"changed":true'*|*'"changed": true'*) exit 0 ;;
+  esac
+fi
+
+# Only the fallback needs live tab/workspace IDs (nvim's inherited env can go
+# stale after a pane move; Herdr command env is already fresh).
+if [ -z "$tab" ] || [ -z "$ws" ] || [ "$mode" = edge ]; then
+  if [ -n "$pane" ]; then
+    info=$("$bin" pane current --pane "$pane" 2>/dev/null || true)
+    if [[ $info =~ \"tab_id\":\"([^\"]+)\" ]]; then
+      tab=${BASH_REMATCH[1]}
+    fi
+    if [[ $info =~ \"workspace_id\":\"([^\"]+)\" ]]; then
+      ws=${BASH_REMATCH[1]}
+    fi
   fi
 fi
 
@@ -60,65 +67,127 @@ fi
 # No neighbor pane: horizontal movement switches tabs, vertical switches workspaces.
 if [ "$dir" = left ] || [ "$dir" = right ]; then
   tabs=$("$bin" tab list --workspace "$ws" 2>/dev/null || true)
-  target=$(printf '%s' "$tabs" | jq -r --arg tab "$tab" --arg dir "$dir" '
-    .result.tabs as $tabs
-    | ($tabs | map(.tab_id) | index($tab)) as $i
-    | if $i == null or ($tabs | length) < 2 then empty
-      elif $dir == "left" then
-        $tabs[if $i == 0 then ($tabs | length) - 1 else $i - 1 end].tab_id
+  tab_ids=()
+  rest=$tabs
+  while [[ $rest =~ \"tab_id\":\"([^\"]+)\" ]]; do
+    tab_ids+=("${BASH_REMATCH[1]}")
+    rest=${rest#*"${BASH_REMATCH[0]}"}
+  done
+  count=${#tab_ids[@]}
+  target=""
+  if [ "$count" -ge 2 ]; then
+    index=-1
+    for i in "${!tab_ids[@]}"; do
+      if [ "${tab_ids[$i]}" = "$tab" ]; then index=$i; break; fi
+    done
+    if [ "$index" -ge 0 ]; then
+      if [ "$dir" = left ]; then
+        next=$((index == 0 ? count - 1 : index - 1))
       else
-        $tabs[if $i == ($tabs | length) - 1 then 0 else $i + 1 end].tab_id
-      end
-  ' 2>/dev/null || true)
+        next=$((index == count - 1 ? 0 : index + 1))
+      fi
+      target=${tab_ids[$next]}
+    fi
+  fi
 
   if [ -n "$target" ]; then
     "$bin" tab focus "$target" >/dev/null 2>&1
   fi
 else
-  workspaces=$("$bin" workspace list 2>/dev/null || true)
-  # Match Herdr sidebar navigation order: grouped linked worktrees follow their
-  # parent workspace before normal workspace order resumes.
-  target=$(printf '%s' "$workspaces" | jq -r --arg ws "$ws" --arg dir "$dir" '
-    .result.workspaces as $all
-    | ([ $all[] | select(.worktree != null) | .worktree.repo_key ] | unique) as $keys
-    | [ $keys[] as $k
-        | [ $all[] | select((.worktree // null) != null and .worktree.repo_key == $k) ] as $members
-        | select(
-            ($members | map(.worktree.is_linked_worktree) | any) and
-            ($members | map(.worktree.is_linked_worktree == false) | any)
-          )
-        | $k ] as $grouped
-    | reduce range(0; $all | length) as $i
-        ({entries: [], seen: []};
-          if (.seen | index($i)) != null then .
-          else
-            $all[$i] as $w
-            | (($w.worktree // null) | if . == null then null else .repo_key end) as $k
-            | if $k != null and ($grouped | index($k)) != null then
-                ([ range(0; $all | length) as $j
-                   | select((($all[$j].worktree // null) != null) and $all[$j].worktree.repo_key == $k and ($all[$j].worktree.is_linked_worktree == false))
-                   | $j ]
-                 + [ range(0; $all | length) as $j
-                   | select((($all[$j].worktree // null) != null) and $all[$j].worktree.repo_key == $k and ($all[$j].worktree.is_linked_worktree == true))
-                   | $j ]) as $batch
-                | .entries = (.entries + $batch)
-                | .seen = (.seen + $batch)
-              else
-                .entries = (.entries + [$i])
-                | .seen = (.seen + [$i])
-              end
-          end)
-    | [.entries[] | $all[.].workspace_id] as $ids
-    | ($ids | index($ws)) as $i
-    | if $i == null or ($ids | length) < 2 then empty
-      elif $dir == "up" then
-        $ids[if $i == 0 then ($ids | length) - 1 else $i - 1 end]
+  # Cache the sidebar navigation order briefly so held repeats skip spawning
+  # herdr + jq on every step and stay ahead of the TUI snapshot update.
+  state_dir=${XDG_RUNTIME_DIR:-/tmp}
+  cache_key=${HERDR_SOCKET_PATH:-default}
+  cache_key=${cache_key//[^A-Za-z0-9_.-]/_}
+  cache_file="$state_dir/herdr-nav-ws-${UID:-0}-${cache_key}"
+  now=${EPOCHSECONDS:-}
+  if [ -z "$now" ]; then now=$(date +%s 2>/dev/null || echo 0); fi
+
+  ids=()
+  cached_ts=0
+  if [ -r "$cache_file" ]; then
+    first=1
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [ "$first" = 1 ]; then
+        cached_ts=$line
+        first=0
+      elif [ -n "$line" ]; then
+        ids+=("$line")
+      fi
+    done < "$cache_file"
+  fi
+
+  cache_ok=0
+  if [ "${#ids[@]}" -gt 0 ] && [ $((now - cached_ts)) -lt 10 ]; then
+    for id in "${ids[@]}"; do
+      if [ "$id" = "$ws" ]; then cache_ok=1; break; fi
+    done
+  fi
+
+  if [ "$cache_ok" = 0 ]; then
+    workspaces=$("$bin" workspace list 2>/dev/null || true)
+    # Match Herdr sidebar navigation order: grouped linked worktrees follow their
+    # parent workspace before normal workspace order resumes.
+    ids=()
+    while IFS= read -r id; do
+      [ -n "$id" ] && ids+=("$id")
+    done < <(jq -r '
+      .result.workspaces as $all
+      | ([ $all[] | select(.worktree != null) | .worktree.repo_key ] | unique) as $keys
+      | [ $keys[] as $k
+          | [ $all[] | select((.worktree // null) != null and .worktree.repo_key == $k) ] as $members
+          | select(
+              ($members | map(.worktree.is_linked_worktree) | any) and
+              ($members | map(.worktree.is_linked_worktree == false) | any)
+            )
+          | $k ] as $grouped
+      | reduce range(0; $all | length) as $i
+          ({entries: [], seen: []};
+            if (.seen | index($i)) != null then .
+            else
+              $all[$i] as $w
+              | (($w.worktree // null) | if . == null then null else .repo_key end) as $k
+              | if $k != null and ($grouped | index($k)) != null then
+                  ([ range(0; $all | length) as $j
+                     | select((($all[$j].worktree // null) != null) and $all[$j].worktree.repo_key == $k and ($all[$j].worktree.is_linked_worktree == false))
+                     | $j ]
+                   + [ range(0; $all | length) as $j
+                     | select((($all[$j].worktree // null) != null) and $all[$j].worktree.repo_key == $k and ($all[$j].worktree.is_linked_worktree == true))
+                     | $j ]) as $batch
+                  | .entries = (.entries + $batch)
+                  | .seen = (.seen + $batch)
+                else
+                  .entries = (.entries + [$i])
+                  | .seen = (.seen + [$i])
+                end
+            end)
+      | [.entries[] | $all[.].workspace_id][]
+    ' <<<"$workspaces" 2>/dev/null || true)
+    if [ "${#ids[@]}" -gt 0 ]; then
+      { printf '%s\n' "$now"; printf '%s\n' "${ids[@]}"; } > "$cache_file" 2>/dev/null || true
+    fi
+  fi
+
+  count=${#ids[@]}
+  target=""
+  if [ "$count" -ge 2 ]; then
+    index=-1
+    for i in "${!ids[@]}"; do
+      if [ "${ids[$i]}" = "$ws" ]; then index=$i; break; fi
+    done
+    if [ "$index" -ge 0 ]; then
+      if [ "$dir" = up ]; then
+        next=$((index == 0 ? count - 1 : index - 1))
       else
-        $ids[if $i == ($ids | length) - 1 then 0 else $i + 1 end]
-      end
-  ' 2>/dev/null || true)
+        next=$((index == count - 1 ? 0 : index + 1))
+      fi
+      target=${ids[$next]}
+    fi
+  fi
 
   if [ -n "$target" ]; then
-    "$bin" workspace focus "$target" >/dev/null 2>&1
+    if ! "$bin" workspace focus "$target" >/dev/null 2>&1; then
+      rm -f "$cache_file" 2>/dev/null || true
+    fi
   fi
 fi
