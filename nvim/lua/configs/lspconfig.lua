@@ -138,6 +138,28 @@ vim.lsp.config("gleam", {
   end,
 })
 
+-- goose: компилятор сам служит LSP (`goose lsp`), ставится вручную (см. README).
+local goose_path = vim.fn.exepath "goose"
+vim.lsp.config("goose", {
+  on_attach = nvlsp.on_attach,
+  on_init = nvlsp.on_init,
+  capabilities = capabilities,
+  cmd = { goose_path ~= "" and goose_path or "goose", "lsp" },
+  filetypes = { "goose" },
+  root_markers = { ".git" },
+})
+
+-- blood: компилятор сам служит LSP (`blood lsp`), ставится вручную (см. README).
+local blood_path = vim.fn.exepath "blood"
+vim.lsp.config("blood", {
+  on_attach = nvlsp.on_attach,
+  on_init = nvlsp.on_init,
+  capabilities = capabilities,
+  cmd = { blood_path ~= "" and blood_path or "blood", "lsp" },
+  filetypes = { "blood" },
+  root_markers = { "workspace.blood", "package.blood", ".git" },
+})
+
 vim.lsp.config("oxlint", {
   on_attach = nvlsp.on_attach,
   on_init = nvlsp.on_init,
@@ -223,6 +245,8 @@ end
 
 -- tsrs включаем только если бинарь найден, иначе будет ошибка спавна на каждый TS-буфер
 pcall(vim.lsp.enable, "tsrs", vim.uv.fs_stat(tsrs_path) ~= nil)
+pcall(vim.lsp.enable, "goose", goose_path ~= "")
+pcall(vim.lsp.enable, "blood", blood_path ~= "")
 -- 0.12: vim.lsp.enable() авто-стартует на FileType, doautoall больше не нужен
 -- Оставлен только для обратной совместимости с 0.11, в 0.12 можно удалить блок выше
 

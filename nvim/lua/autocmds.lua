@@ -14,6 +14,8 @@ vim.filetype.add {
     gdshader = "gdshader",
     tscn = "godot_scene",
     tres = "godot_resource",
+    goose = "goose",
+    blood = "blood",
     glsl = "glsl",
     vert = "glsl",
     tesc = "glsl",

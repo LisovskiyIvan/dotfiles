@@ -9,15 +9,15 @@
       "model": {
         "providerID": "opencode-go",
         "model": "hy4-flash",
-        "variant": "high"
-      }
+ 
+        } 
     },
     "explore": {
       "model": {
         "providerID": "opencode-go",
         "model": "hy4-flash",
-        "variant": "high"
-      }
+ 
+        } 
     }
   },
   "mcp": {

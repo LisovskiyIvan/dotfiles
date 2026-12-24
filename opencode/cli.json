@@ -81,11 +81,13 @@
     "terminal.suspend": "ctrl+z,ctrl+я"
   },
   "prompt": {
-    "image_preview": true
+    "image_preview": true,
+    "paste": "compact"
   },
   "session": {
     "image_preview": true,
-    "sidebar": "auto"
+    "sidebar": "auto",
+    "verbosity": "low"
   },
   "animations": true,
   "plugins": ["./herdr-opencode"]

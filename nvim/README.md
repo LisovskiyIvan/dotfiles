@@ -43,6 +43,14 @@ stdlib в `/usr/lib/c3c/lib/std`).
 
 ### По языкам — только если язык нужен
 
+- **blood** — компилятор Blood (https://github.com/anomalyco/blood) в `PATH`
+  (сейчас `~/.local/bin/blood`). LSP = `blood lsp`; синтаксис — tree-sitter
+  парсер `blood` из `anomalyco/tree-sitter-blood` (revision закреплён в
+  `lua/configs/treesitter.lua`, queries ставятся вместе с парсером).
+- **goose** — компилятор Goose (https://github.com/aardappel/goose) в `PATH`
+  (сейчас `~/.local/bin/goose`). LSP = `goose lsp`; синтаксис — tree-sitter
+  парсер `goose`, nvim-treesitter сам скачает его из репо компилятора
+  (revision закреплён в `lua/configs/treesitter.lua`), queries лежат в `queries/goose/`.
 - **gleam** — `brew install gleam`; LSP = `gleam lsp`, форматтер = `gleam format --stdin` (conform).
 - **ols** — Odin language server. Ставится Mason'ом, но сам компилятор Odin — отдельно.
 - **Godot** — `gdscript` LSP не запускает процесс, а коннектится к `127.0.0.1:6005`.
