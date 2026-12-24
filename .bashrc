@@ -76,6 +76,9 @@ export PATH="$HOME/.grok/bin:$PATH"
 # Added by Antigravity CLI installer
 export PATH="/home/dayme/.local/bin:$PATH"
 
+# Blood toolchain
+export PATH="$HOME/.blood/bin:$PATH"
+
 # Load opencode secrets
 if [ -f "$HOME/dev/myself/dotfiles/opencode/.env" ]; then
     export $(grep -v '^#' "$HOME/dev/myself/dotfiles/opencode/.env" | xargs)
