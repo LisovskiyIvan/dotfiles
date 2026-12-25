@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Google Chrome on the NVIDIA dGPU with BOTH WebGL and hardware WebGPU (Dawn
+# Vulkan) in one process/window. Same fix as ~/.local/bin/chromium.
+#
+# WebGL: __GLX_VENDOR_LIBRARY_NAME=nvidia (XWayland/X11) makes GLX pick the RTX.
+# WebGPU: --enable-features=Vulkan (in chrome-flags.conf) + an NVIDIA-only
+# VK_ICD_FILENAMES. With both radeon+nvidia ICDs visible, creating the WebGPU
+# canvas texture fails with vkAllocateMemory VK_ERROR_OUT_OF_DEVICE_MEMORY and
+# the device is lost; hiding radeon fixes it.
+#
+# Keep this env scoped to Chrome (not global) so other Vulkan apps can still
+# choose the AMD iGPU.
+exec env \
+  -u DRI_PRIME \
+  __GLX_VENDOR_LIBRARY_NAME=nvidia \
+  VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/nvidia_icd.json \
+  /usr/bin/google-chrome-stable "$@"

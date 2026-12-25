@@ -31,9 +31,15 @@ CONFIG_TARGETS=(
   # Ghostty
   "ghostty::${HOME}/.config/ghostty"
 
-  # Chromium (render on the NVIDIA dGPU through XWayland)
+  # Chromium (render on the NVIDIA dGPU through XWayland; WebGL + WebGPU)
+  "bin/chromium::${HOME}/.local/bin/chromium"
   "chromium/chromium-flags.conf::${HOME}/.config/chromium-flags.conf"
   "chromium/environment.d.conf::${HOME}/.config/environment.d/90-nvidia-glx.conf"
+
+  # Google Chrome (NVIDIA dGPU through XWayland; WebGL + WebGPU)
+  "bin/google-chrome-stable::${HOME}/.local/bin/google-chrome-stable"
+  "chrome/chrome-flags.conf::${HOME}/.config/chrome-flags.conf"
+  "chrome/google-chrome.desktop::${HOME}/.local/share/applications/google-chrome.desktop"
 
   # Herdr (only config — runtime files like *.sock/*.log stay local)
   "herdr/config.toml::${HOME}/.config/herdr/config.toml"
