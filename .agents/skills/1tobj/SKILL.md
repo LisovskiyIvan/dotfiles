@@ -18,9 +18,9 @@ description: >
 Лежат в корне пакета, все в `.gitignore`:
 
 - `.env` — `ADMIN_EMAIL/PASSWORD` (админские операции), `USER_EMAIL/PASSWORD` (владелец личного пространства).
-- `config.json` — `apiBase` (`https://content.mir.1t.ru/api`), `defaultCodeLang`, опционально `basePath`. Без `basePath` корень берётся от ближайшего `.git` вверх.
+- `config.json` — `apiBase` (`https://content.mir.1t.ru/api`), `defaultCodeLang`, опционально `basePath`. Без `basePath` корень берётся от ближайшего `.git` вверх. Переопределяется флагом `--base-path`, store — `--store` или `ONETOBJ_STORE`.
 - `store.json` — рабочая копия реестра. `store.shooter.dev.json` / `store.shooter.json` — защищённые реестры dev/prod, их нельзя делать рабочими для личных операций.
-- `.auth/` — кэш токенов, хэш от `apiBase`, email и пути store.
+- `.auth/` — кэш токенов, хэш от `apiBase`, email админа и пользователя, пути store. `auth logout` чистит кэш только текущего store.
 
 ## 1. Локальная настройка нового ворктри
 
@@ -64,8 +64,8 @@ node bin/cli.js --store store.json game-space populate
 
 - Ключ пространства в store всегда сохраняется как `shooter`.
 - `populate` копирует скрипты (от `USER`), game objects и object instances (через admin), пишет все ID в store. При ошибке откатывает созданное.
-- Повторный запуск безопасен, пока в пространстве нет экземпляров. Если прошлый запуск упал по сети — просто повторить.
-- Dev и prod не затрагиваются: CLI отказывается работать с их ID и защищёнными файлами.
+- Повторный запуск требует пустых `scripts`, `gameObjects`, `objectInstances`, `connections` в store; блокировка `.auth/populate-<id>.lock` снимается в `finally`, при обрыве по сети можно просто повторить.
+- Dev и prod не затрагиваются: защита от канонических ID/store действует в create/populate/загрузке скриптов и личных флоу, но не во всех командах — `game-space add`, `instance create`, `script create`, `connect` не валидируют защищённые ID, передавать их вручную нельзя.
 - Проверка: `node bin/cli.js --store store.json game-space list`, `script list`, `instance list`.
 
 ## 3. Обновление скриптов из локальных исходников
@@ -91,7 +91,45 @@ node bin/cli.js --store store.json script set-paths <name> --bundle src/player/s
 - Для concat-скриптов файлы склеиваются в порядке `paths`; для `--bundle` — esbuild от одной TS-точки входа.
 - Создать новый скрипт/объект/инстанс в личном пространстве: `script create <name>` (поддерживает `--from-file`), `game-obj create <name> [runtime-name]`, `connect <script> <game-obj>`, `instance create <name> <game-obj> shooter`.
 
-## 4. Удалить личное окружение
+## 4. ID, типы и подключение личного пространства к клиенту
+
+### ID и карта store
+
+- Все ID Content API — строчные UUID через дефис, `UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i`. `--owner-id` — UUID пользователя. `game-space add <name> [id]`, `instance create`, `instance list --remote` принимают ключ store или сырой UUID (без валидации UUID).
+- В store нет поля `type`; типоподобные поля: `isObjective: true`, `runtimeName`, `codeLang`, `bundle: true`, `parameters` (JSON-объект или `null`, задаётся через `game-obj set-params` / `instance set-params`).
+- Карта store (`src/player/src/1tobj/README.md:355-364`):
+  - `scripts.<name>.id` — ID в `fetch('.../scripts/<ID>')`;
+  - `gameObjects.<name>.id` — комментарий `// gameObjectId ...` в начале скрипта обжектива;
+  - `objectInstances.<name>.id` — комментарий `// objectInstanceId ...`;
+  - `gameSpaces.<name>.id` — UUID пространства (личное всегда под ключом `shooter`);
+  - `connections.<gameObjectId>` — массив UUID скриптов.
+- `paths` скриптов — относительно `basePath`.
+
+### Защищённые цели и проверки
+
+- `src/player/src/1tobj/src/services/shooter.js:13-16,24-43`: dev `6764312b-e422-4a89-af94-6dd2afd0f06e` / `store.shooter.dev.json`, prod `3768285e-72b3-4d3e-8b35-34481ea4bc93` / `store.shooter.json`.
+- Защита срабатывает по имени файла store, ID пространства или пересечению любого канонического script/gameObject/objectInstance ID с каноническими store.
+- Личное пространство (`requirePersonalSpace`, `requirePersonalScripts`): одно пространство с ключом `shooter`, без защищённых целей, не защищённое имя файла, владелец на сервере === `auth.userId`. `script update` для личного пространства принудительно ставит роль `user`, `--admin` запрещён.
+- Заливка в dev требует явных `--store` + `--base-path` + интерактивного подтверждения (`Залить скрипты (1) в dev (<uuid>)?`); prod дополнительно требует чистый чекаут `release/shooter`.
+
+### Включение личного пространства в клиентский конфиг
+
+- `src/player/src/games/shooterX/gamesConfig.ts:69-71`: `const SHOOTER_GAME_SPACE_ID = isProdDeploy ? '3768285e-72b3-4d3e-8b35-34481ea4bc93' : '6764312b-e422-4a89-af94-6dd2afd0f06e';`
+- `isProdDeploy` из `src/player/src/path.ts:6-10`: `process.env.NODE_ENV === 'production' && import.meta.env.VITE_PLAYER_CDN_DEV !== 'true'`. Локальный/client dev и dev-стенд идут по ветке `else`.
+- Для личного пространства заменить ТОЛЬКО не-prod (`else`) значение на `gameSpaces.shooter.id` из личного `store.json` (пример личного UUID `345c7d7a-abeb-4ecb-aa70-8633d764acdf`), в рабочем дереве: не коммитить/не стейжить, не менять prod-ветку `'3768285e-72b3-4d3e-8b35-34481ea4bc93'`.
+- `SHOOTER_GAME_SPACE_ID` используют `makeArenaConfig` (`:888`) и `makeDeathmatchConfig` (`:904`) — режимы Arena/Deathmatch.
+- Другие захардкоженные `gameSpaceId` в этом файле — отдельные пространства: `'427d53f7-987b-4182-87da-9a508d85235e'` (game1, game2, game3, playground, animLab), `'797880b8-bcca-47f8-83f4-c1ce745e4e3e'` (Tournament), `'9e00d0ac-4d70-4553-8352-50344f02182e'` (pve, mapTest, shooter2). Их при переключении shooterX не менять.
+- Клиент shooterX не загружает скрипты/обжективы по `gameSpaceId`: скрипты фетчатся по UUID скрипта; `gameSpaceId` уходит в создание комнаты (`mult/sClient.ts:106` `roomOptions.gameSpaceId`, `WebSocketGameRoom.ts:43` socket.io `query.gameSpaceId`). Достаточно изменить только `SHOOTER_GAME_SPACE_ID`.
+
+### Чтобы изменения не применились
+
+- Для документации/проверок не вызывать сетевые мутирующие команды: `script update`, `game-space populate`, `sync-bossdefense`, `space diff`.
+- Офлайн-проверка синтаксиса скриптов: `buildScript` (`src/commands/script.js:413`) + `assertBundleParses` (`src/lib/validate.js:89`, `new Function`), либо `store check`.
+- Личный UUID в `gamesConfig.ts` держать некоммитнутым (`git diff --cached` чистый); не трогать dev/prod ID, защищённые store и чужие ресурсы.
+- Сетевые грабли: Node 26 `NODE_OPTIONS=--no-network-family-autoselection` + retry-прелоад `/tmp/opencode/retry-fetch.mjs` при обрывах TCP к `content.mir.1t.ru`; `.auth` общий, другой процесс может переключить его на админа — роль задавать явно (`auth switch user`, `--store store.json`).
+- Глобальный `1tobj` может вести в другой ворктри и не иметь exec-бита — запускать `node <abs>/bin/cli.js` с явными `--store` и `--base-path`.
+
+## 5. Удалить личное окружение
 
 ### Только локальная рабочая копия
 
@@ -100,7 +138,7 @@ node bin/cli.js --store store.json game-space remove shooter   # убрать п
 rm -f store.json .auth/*.json                                  # или вернуть store.json из git/шаблона
 ```
 
-`game-space remove` и `script delete`/`game-obj delete`/`instance delete` меняют и локальный store, и сервер (удаление ресурсов идёт через API, поэтому сначала убедиться, что это личное пространство, а не dev/prod).
+`game-space remove` меняет только локальный store. `script delete`/`game-obj delete`/`instance delete` меняют и локальный store, и сервер (удаление идёт через API, поэтому сначала убедиться, что это личное пространство, а не dev/prod).
 
 ### Полностью удалить своё пространство на сервере
 
