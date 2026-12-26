@@ -45,12 +45,6 @@
         "headers": {
           "CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"
         }
-      },
-      "baku": {
-        "type": "local",
-        "command": ["ba", "mcp"],
-        "cwd": "~",
-        "pool": true
       }
     }
   },
