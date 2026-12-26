@@ -12,11 +12,10 @@ nvim   # lazy.nvim сам поставит плагины
 
 Mason (`mason-lspconfig` + `mason-tool-installer`) при первом запуске ставит:
 
-- LSP: `rust_analyzer`, `pyright`, `clangd`, `zls`, `oxlint`, `ols`, `c3_lsp`
+- LSP: `rust_analyzer`, `zls`, `ols`, `glsl_analyzer`
 - форматтеры: `stylua`, `clang_format`
 
-Для диагностики `c3_lsp` нужен компилятор `c3c` в `PATH` (сейчас `/usr/bin/c3c`,
-stdlib в `/usr/lib/c3c/lib/std`).
+`oxlint` ставится через `bun add -g oxlint` (`~/.bun/bin/oxlint` в `PATH`).
 
 ## Поставить вручную (вне nvim, Mason этого не умеет)
 

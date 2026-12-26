@@ -57,21 +57,6 @@ vim.lsp.config("rust_analyzer", {
   capabilities = capabilities,
 })
 
-vim.lsp.config("pyright", {
-  on_attach = nvlsp.on_attach,
-  on_init = nvlsp.on_init,
-  capabilities = capabilities,
-  settings = {
-    python = {
-      analysis = {
-        typeCheckingMode = "basic",
-        autoImportCompletions = true,
-        diagnosticMode = "workspace",
-      },
-    },
-  },
-})
-
 vim.lsp.config("gdscript", {
   on_attach = nvlsp.on_attach,
   on_init = nvlsp.on_init,
@@ -88,21 +73,6 @@ vim.lsp.config("gdscript", {
 
     on_dir(root and vim.fs.dirname(root) or start_dir)
   end,
-})
-
-vim.lsp.config("clangd", {
-  on_attach = nvlsp.on_attach,
-  on_init = nvlsp.on_init,
-  capabilities = capabilities,
-  cmd = {
-    "clangd",
-    "--background-index",
-    "--clang-tidy",
-    "--header-insertion=iwyu",
-    "--completion-style=detailed",
-    "--function-arg-placeholders",
-    "--fallback-flags=-std=c++20", -- standalone files without compile_commands.json
-  },
 })
 
 vim.lsp.config("zls", {
@@ -184,23 +154,6 @@ vim.lsp.config("ols", {
   end,
 })
 
-vim.lsp.config("c3_lsp", {
-  on_attach = nvlsp.on_attach,
-  on_init = nvlsp.on_init,
-  capabilities = capabilities,
-  cmd = { "c3lsp" },
-  filetypes = { "c3", "c3i" },
-  root_dir = function(bufnr, on_dir)
-    local fname = vim.api.nvim_buf_get_name(bufnr)
-    local start_dir = fname ~= "" and vim.fs.dirname(fname) or vim.uv.cwd()
-    local root = vim.fs.find({ "project.json", "manifest.json", ".git" }, {
-      path = start_dir,
-      upward = true,
-    })[1]
-    on_dir(root and vim.fs.dirname(root) or start_dir)
-  end,
-})
-
 vim.lsp.config("v_analyzer", {
   on_attach = nvlsp.on_attach,
   on_init = nvlsp.on_init,
@@ -229,12 +182,9 @@ vim.lsp.config("v_analyzer", {
 for _, server in ipairs {
   "vue_ls",
   "rust_analyzer",
-  "pyright",
-  "clangd",
   "zls",
   "gdscript",
   "gleam",
-  "c3_lsp",
   "v_analyzer",
   "ols",
   "oxlint",

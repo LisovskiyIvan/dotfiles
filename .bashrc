@@ -60,6 +60,7 @@ alias cr='cargo run'
 alias cbr='cargo build release'
 
 export PATH="/home/dayme/.cache/.bun/bin:$PATH"
+export PATH="$HOME/.bun/bin:$PATH"
 # opencode
 export PATH=/home/dayme/.opencode/bin:$PATH
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -80,6 +81,6 @@ export PATH="/home/dayme/.local/bin:$PATH"
 export PATH="$HOME/.blood/bin:$PATH"
 
 # Load opencode secrets
-if [ -f "$HOME/dev/myself/dotfiles/opencode/.env" ]; then
-    export $(grep -v '^#' "$HOME/dev/myself/dotfiles/opencode/.env" | xargs)
+if [ -f "$HOME/dev/dotfiles/opencode/.env" ]; then
+    export $(grep -v '^#' "$HOME/dev/dotfiles/opencode/.env" | xargs)
 fi

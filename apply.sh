@@ -2,11 +2,16 @@
 set -euo pipefail
 
 MODE="copy"
+ONLY=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode|-m)
       MODE="$2"
+      shift 2
+      ;;
+    --only)
+      ONLY="$2"
       shift 2
       ;;
     *)
@@ -108,8 +113,18 @@ apply_target() {
   echo "Copied $source_rel -> $dest"
 }
 
+matched=0
 for entry in "${CONFIG_TARGETS[@]}"; do
   source_rel="${entry%%::*}"
+  if [[ -n "$ONLY" && ",$ONLY," != *",$source_rel,"* ]]; then
+    continue
+  fi
   dest="${entry#*::}"
   apply_target "$source_rel" "$dest"
+  matched=$((matched + 1))
 done
+
+if [[ -n "$ONLY" && "$matched" -eq 0 ]]; then
+  echo "No CONFIG_TARGETS matched --only=$ONLY" >&2
+  exit 1
+fi

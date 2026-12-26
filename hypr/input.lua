@@ -2,11 +2,11 @@
 -- replace Omarchy's defaults.
 
 -- Keyboard layout and options.
--- Switch between US and Russian layouts with Alt + Shift.
+-- Switch between US and Russian layouts with Ctrl + Space.
 hl.config({
   input = {
     kb_layout = "us,ru",
-    kb_options = "compose:caps,shift:both_capslock_cancel,grp:alt_shift_toggle",
+    kb_options = "shift:both_capslock_cancel,grp:ctrl_space_toggle",
     touchpad = {
       natural_scroll = true,
     },

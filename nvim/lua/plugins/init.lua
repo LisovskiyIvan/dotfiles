@@ -75,14 +75,11 @@ return {
     opts = {
       ensure_installed = {
         "rust_analyzer",
-        "pyright",
-        "clangd",
         "zls",
         -- "v_analyzer", -- patched manually, do not let Mason overwrite
-        "oxlint",
+        -- "oxlint", -- installed via `bun add -g oxlint` (~/.bun/bin/oxlint)
         "ols",
         "glsl_analyzer",
-        "c3_lsp",
       },
       -- tsrs isn't a Mason package (install via `bun add -g tsrs`),
       -- and we must stop Mason from auto-enabling the installed typescript-language-server.
