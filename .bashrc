@@ -56,16 +56,12 @@ alias cls='clear'
 alias zed='zeditor'
 alias wu='nmcli connection up client'
 alias wd='nmcli connection down client'
-alias cr='cargo run'
-alias cbr='cargo build release'
 
 export PATH="/home/dayme/.cache/.bun/bin:$PATH"
 export PATH="$HOME/.bun/bin:$PATH"
 # opencode
 export PATH=/home/dayme/.opencode/bin:$PATH
-export PATH="$HOME/.cargo/bin:$PATH"
 
-. "$HOME/.cargo/env"
 
 # >>> grok installer >>>
 export PATH="$HOME/.grok/bin:$PATH"

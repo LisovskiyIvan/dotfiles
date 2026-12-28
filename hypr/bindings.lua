@@ -42,7 +42,7 @@ hl.unbind("XF86Display")
 
 -- Dictation: Hex instead of Superwhisper. Hex cannot grab a bare modifier on
 -- Linux, so the desktop owns the keys.
-o.bind_hold("ALT + Alt_R", "Start Hex dictation", "hex dictation start", "Stop Hex dictation", "hex dictation stop", { ignore_mods = true })
+o.bind_hold("ALT + Alt_R", "Start Hex dictation", "hex dictation start", "Stop Hex dictation", "~/.config/omarchy/bin/hex-dictate-stop", { ignore_mods = true })
 
 -- Universal clipboard shortcuts with physical keycodes.
 -- Hyprland resolves key names against the active layout, so "V" is not found
